@@ -1,0 +1,21 @@
+# 构建产物
+target/
+build/
+out/
+*.class
+
+# IDE
+.idea/
+*.iml
+
+# 工具的本地工作记录，与项目本身无关
+.workbuddy/
+
+# 本地数据库文件（SQLite 数据与日志）
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# 说明：db.properties 里本来该放真实密码，真实项目应当把它整体忽略、只提交 db.properties.example。
+# 本实验保留 db.properties 是为了让配置项一目了然，密码已写成占位值，自己跑之前填本机的即可。

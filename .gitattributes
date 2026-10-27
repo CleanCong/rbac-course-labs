@@ -1,0 +1,21 @@
+# 换行符归一：脚本在 Windows 与 Linux 上都要能跑，行尾不能跟着系统走
+*.sh   text eol=lf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# 源码与文档统一用 LF，避免跨机器 diff 出现整文件改动
+*.java text eol=lf
+*.sql  text eol=lf
+*.md   text eol=lf
+*.properties text eol=lf
+*.example text eol=lf
+pom.xml text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# 图片是二进制，不要让 Git 尝试合并或换行转换
+*.png binary
+*.jpg binary
+
+# 打包产物不要被 Git 当成文本对比
+*.jar binary

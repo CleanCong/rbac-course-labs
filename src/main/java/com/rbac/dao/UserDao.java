@@ -1,0 +1,64 @@
+package com.rbac.dao;
+
+import com.rbac.model.Role;
+import com.rbac.model.User;
+
+import java.util.List;
+
+/**
+ * 用户数据访问接口。
+ *
+ * 这里出现的每个方法都对应一句业务话，而不是一条 SQL。
+ * 接口里不出现 JDBC 类型、不出现方言方法，数据库错误统一包装为 PersistenceException，
+ * 因此上层的代码换一个数据库时完全不需要修改。
+ *
+ * 与角色相关的方法放在这里而不是放在 RoleDao：赋权的入口在用户管理界面，主语是用户。
+ * 这条线不划清，后面容易出现两边都写一份或者两边都不写的情况。
+ */
+public interface UserDao {
+
+    /** 按主键查询，不存在返回 null。 */
+    User findById(long id);
+
+    /** 按登录名查询，不存在返回 null。登录与重名检查都依赖这个方法。 */
+    User findByUsername(String username);
+
+    /** 查询全部用户，无数据返回空列表。 */
+    List<User> findAll();
+
+    /** 插入用户，返回生成的主键。创建时间与主键都会回填到传入的实体上。 */
+    long insert(User user);
+
+    /**
+     * 按主键更新，返回是否至少更新一行。
+     *
+     * 返回 false 表示主键对应的记录不存在，而不是“值没变化”，
+     * 因为数据库无法区分“更新了但值相同”和“没有匹配到行”之外的情况。
+     */
+    boolean update(User user);
+
+    /** 按主键删除，返回是否真的删除了行。该用户的角色绑定随外键级联删除。 */
+    boolean deleteById(long id);
+
+    /**
+     * 授予角色；重复授权返回 false，不抛异常。
+     *
+     * 这条界线是按“你要求的事是否已经成立”划的：已经授过说明目标状态达成了，不算失败；
+     * 而用户或角色不存在说明这件事根本做不了，会抛出外键异常。
+     */
+    boolean assignRole(long userId, long roleId);
+
+    /** 撤销角色，返回是否真的删除了关联行。 */
+    boolean revokeRole(long userId, long roleId);
+
+    /** 查询用户的全部角色，无数据返回空列表。 */
+    List<Role> findRolesByUserId(long userId);
+
+    /**
+     * 查询用户通过角色获得的全部权限码，已去重。
+     *
+     * 一个用户可能有多个角色，权限会重叠，去重由 SQL 的 DISTINCT 完成，
+     * 这样上层拿到的是一份干净的结果，不必自己处理重复。
+     */
+    List<String> findPermissionCodesByUserId(long userId);
+}
