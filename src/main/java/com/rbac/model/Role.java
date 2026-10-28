@@ -19,6 +19,9 @@ public class Role {
     /** 角色说明，可为空。 */
     private String description;
 
+    /** 角色状态，对应列 status。禁用的角色不再参与权限计算。 */
+    private RoleStatus status;
+
     /** 创建时间，对应列 create_time。 */
     private LocalDateTime createTime;
 
@@ -26,10 +29,11 @@ public class Role {
     public Role() {
     }
 
-    /** 新建角色：id 与 createTime 由持久化层生成，因此不在参数中。 */
+    /** 新建角色：默认启用，id 与 createTime 由持久化层生成，因此不在参数中。 */
     public Role(String roleName, String description) {
         this.roleName = roleName;
         this.description = description;
+        this.status = RoleStatus.ENABLED;
     }
 
     /** 取主键。 */
@@ -62,6 +66,21 @@ public class Role {
         this.description = description;
     }
 
+    /** 取角色状态。禁用的角色仍能查到，但不再参与权限计算。 */
+    public RoleStatus getStatus() {
+        return status;
+    }
+
+    /** 设置角色状态。 */
+    public void setStatus(RoleStatus status) {
+        this.status = status;
+    }
+
+    /** 角色当前是否启用。业务层判断是否参与授权时用这个，而不是比较枚举值。 */
+    public boolean isEnabled() {
+        return status == RoleStatus.ENABLED;
+    }
+
     /** 取创建时间。 */
     public LocalDateTime getCreateTime() {
         return createTime;
@@ -83,6 +102,7 @@ public class Role {
         return "Role{id=" + id
                 + ", roleName='" + roleName + '\''
                 + ", description='" + description + '\''
+                + ", status=" + status
                 + ", createTime=" + createTime
                 + '}';
     }

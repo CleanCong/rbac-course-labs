@@ -20,6 +20,15 @@ public class User {
     /** 密码哈希，对应列 password_hash。永远不存明文。 */
     private String passwordHash;
 
+    /**
+     * 明文口令，只在注册与改密时临时携带，不落库。
+     *
+     * 单独一个字段而不是复用 passwordHash，是为了让“这一串到底是明文还是哈希”不靠猜：
+     * 业务层加密之后会把它置空，DAO 只认 passwordHash。如果混用同一个字段，
+     * 一旦某条路径漏了加密，库里就会出现明文，而这种错误从类型上看不出来。
+     */
+    private String plainPassword;
+
     /** 邮箱，全局唯一（uk_users_email）。 */
     private String email;
 
@@ -39,6 +48,22 @@ public class User {
         this.passwordHash = passwordHash;
         this.email = email;
         this.status = status;
+    }
+
+    /**
+     * 构造一个待注册的用户，第二个参数是明文口令。
+     *
+     * 用静态工厂而不是再加一个三参构造器，是因为三参构造器的第二参如果叫明文，
+     * 和上面那个四参构造器的第二参（哈希）在语义上正好相反，写代码时很容易传错，
+     * 而编译器完全看不出问题。名字里带 forRegistration，调用处一眼就能分辨。
+     */
+    public static User forRegistration(String username, String plainPassword, String email) {
+        User user = new User();
+        user.username = username;
+        user.plainPassword = plainPassword;
+        user.email = email;
+        user.status = UserStatus.ENABLED;
+        return user;
     }
 
     /** 取主键。未持久化时为 null。 */
@@ -69,6 +94,16 @@ public class User {
     /** 设置密码哈希，调用方负责先用 BCrypt 生成。 */
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    /** 取明文口令。只有注册与改密流程会用到，取完之后应当立刻加密并置空。 */
+    public String getPlainPassword() {
+        return plainPassword;
+    }
+
+    /** 设置明文口令。业务层完成加密后必须调用 setPlainPassword(null) 清掉它。 */
+    public void setPlainPassword(String plainPassword) {
+        this.plainPassword = plainPassword;
     }
 
     /** 取邮箱。 */
@@ -106,7 +141,12 @@ public class User {
         return id != null;
     }
 
-    /** 遮蔽 passwordHash，避免哈希随日志外泄。 */
+    /** 账号当前是否可登录。业务层判断时用这个，而不是比较枚举值。 */
+    public boolean isEnabled() {
+        return status == UserStatus.ENABLED;
+    }
+
+    /** 遮蔽口令相关字段，避免明文或哈希随日志外泄。 */
     @Override
     public String toString() {
         return "User{id=" + id
@@ -114,7 +154,8 @@ public class User {
                 + ", email='" + email + '\''
                 + ", status=" + status
                 + ", createTime=" + createTime
-                + ", passwordHash=***}";
+                + ", passwordHash=***"
+                + ", plainPassword=***}";
     }
 
     /** 基于主键判等；只有双方都已持久化（id 非空）才可能相等。 */

@@ -22,6 +22,12 @@ public interface RoleDao {
     /** 查询全部角色，无数据返回空列表。 */
     List<Role> findAll();
 
+    /** 按关键字分页查询，同时匹配角色名与说明。offset 由业务层按页码换算，DAO 不认识页码。 */
+    List<Role> findByCondition(String keyword, int offset, int limit);
+
+    /** 统计符合关键字的角色总数，与 findByCondition 共用过滤条件。 */
+    long countByCondition(String keyword);
+
     /** 插入角色，返回生成的主键。 */
     long insert(Role role);
 
@@ -36,6 +42,17 @@ public interface RoleDao {
 
     /** 撤销权限，返回是否真的删除了关联行。 */
     boolean revokePermission(long roleId, long permissionId);
+
+    /**
+     * 清空该角色的全部权限绑定，返回删除的行数。
+     *
+     * 与 UserDao.deleteRolesByUserId 同理：重新分配是整体替换，
+     * 必须先清后插，两件事在同一事务里完成才具备原子性。
+     */
+    int deletePermissionsByRoleId(long roleId);
+
+    /** 只改状态，不动角色名与说明。单独一个方法是为了避免为了禁用而先查一遍再整行更新。 */
+    boolean updateStatus(long roleId, int status);
 
     /** 查询角色拥有的全部权限，无数据返回空列表。 */
     List<Permission> findPermissionsByRoleId(long roleId);

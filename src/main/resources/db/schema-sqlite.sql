@@ -82,6 +82,7 @@ CREATE TABLE roles (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     role_name   TEXT    NOT NULL,
     description TEXT    DEFAULT NULL,
+    status      INTEGER NOT NULL DEFAULT 1 CHECK (status IN (0, 1)),
     create_time TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     CONSTRAINT uk_roles_role_name UNIQUE (role_name)
 );

@@ -1,9 +1,11 @@
 package com.rbac.dao.impl.sqlite;
 
 import com.rbac.dao.UserDao;
+import com.rbac.dao.impl.Conditions;
 import com.rbac.dao.impl.RowMapper;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.model.Role;
+import com.rbac.model.RoleStatus;
 import com.rbac.model.User;
 import com.rbac.model.UserStatus;
 
@@ -30,6 +32,19 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
     private static final String SQL_FIND_BY_USERNAME = "SELECT " + COLUMNS + " FROM users WHERE username = ?";
     /** 全量查询，按主键排序，保证与 MySQL 族输出顺序一致。 */
     private static final String SQL_FIND_ALL = "SELECT " + COLUMNS + " FROM users ORDER BY id";
+    /** 不带过滤条件的分页查询。SQLite 同样支持 LIMIT ? OFFSET ?，与 MySQL 写法一致。 */
+    private static final String SQL_FIND_PAGED = "SELECT " + COLUMNS + " FROM users ORDER BY id LIMIT ? OFFSET ?";
+    /** 带关键字的分页查询，登录名与邮箱任一命中即可。 */
+    private static final String SQL_FIND_BY_KEYWORD = "SELECT " + COLUMNS + " FROM users"
+            + " WHERE username LIKE ? " + Conditions.escapeClause()
+            + " OR email LIKE ? " + Conditions.escapeClause()
+            + " ORDER BY id LIMIT ? OFFSET ?";
+    /** 不带过滤条件时统计总数。 */
+    private static final String SQL_COUNT_ALL = "SELECT COUNT(*) FROM users";
+    /** 带关键字的统计，过滤条件与查询语句逐字一致，否则总数与列表对不上。 */
+    private static final String SQL_COUNT_BY_KEYWORD = "SELECT COUNT(*) FROM users"
+            + " WHERE username LIKE ? " + Conditions.escapeClause()
+            + " OR email LIKE ? " + Conditions.escapeClause();
     /** 插入用户。主键由 INTEGER PRIMARY KEY AUTOINCREMENT 生成，这里不指定 id。 */
     private static final String SQL_INSERT = "INSERT INTO users (username, password_hash, email, status, create_time)"
             + " VALUES (?, ?, ?, ?, ?)";
@@ -42,16 +57,22 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
     private static final String SQL_ASSIGN_ROLE = "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)";
     /** 撤销角色。受影响行数为 0 表示本来就没有这条授权。 */
     private static final String SQL_REVOKE_ROLE = "DELETE FROM user_roles WHERE user_id = ? AND role_id = ?";
+    /** 清空用户的全部角色绑定。 */
+    private static final String SQL_DELETE_ROLES_OF_USER = "DELETE FROM user_roles WHERE user_id = ?";
     /** 查用户拥有的角色，从 user_roles 出发关联 roles。 */
-    private static final String SQL_ROLES_OF_USER = "SELECT r.id, r.role_name, r.description, r.create_time"
+    private static final String SQL_ROLES_OF_USER = "SELECT r.id, r.role_name, r.description, r.status, r.create_time"
             + " FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.id";
     /**
      * 查用户最终的权限码，跨四张表。一个用户可能有多个角色，权限会重叠，所以用 DISTINCT 去重，
      * 否则同一条权限会出现多次，上层判断“有没有这个权限”时容易误以为数据重复。
+     *
+     * 关联 roles 是为了过滤掉被禁用的角色：角色还挂在用户身上，但不再贡献权限。
      */
     private static final String SQL_PERMISSION_CODES = "SELECT DISTINCT p.perm_code FROM permissions p"
             + " JOIN role_permissions rp ON rp.permission_id = p.id"
-            + " JOIN user_roles ur ON ur.role_id = rp.role_id WHERE ur.user_id = ? ORDER BY p.perm_code";
+            + " JOIN user_roles ur ON ur.role_id = rp.role_id"
+            + " JOIN roles r ON r.id = ur.role_id"
+            + " WHERE ur.user_id = ? AND r.status = 1 ORDER BY p.perm_code";
 
     private static final RowMapper<User> USER_MAPPER = SqliteUserDao::mapUser;
     private static final RowMapper<Role> ROLE_MAPPER = SqliteUserDao::mapRole;
@@ -78,6 +99,28 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
     @Override
     public List<User> findAll() {
         return executor.queryList(SQL_FIND_ALL, USER_MAPPER);
+    }
+
+    /** 按关键字分页查询。有无线索走两条 SQL，避免 OR 条件让索引失效。 */
+    @Override
+    public List<User> findByCondition(String keyword, int offset, int limit) {
+        if (!Conditions.hasText(keyword)) {
+            return executor.queryList(SQL_FIND_PAGED, USER_MAPPER, limit, offset);
+        }
+        String pattern = Conditions.likePattern(keyword);
+        return executor.queryList(SQL_FIND_BY_KEYWORD, USER_MAPPER, pattern, pattern, limit, offset);
+    }
+
+    /** 统计总数。SQLite 的 COUNT(*) 返回 INTEGER，按 long 读即可。 */
+    @Override
+    public long countByCondition(String keyword) {
+        if (!Conditions.hasText(keyword)) {
+            Long total = executor.queryOne(SQL_COUNT_ALL, resultSet -> resultSet.getLong(1));
+            return total == null ? 0L : total;
+        }
+        String pattern = Conditions.likePattern(keyword);
+        Long total = executor.queryOne(SQL_COUNT_BY_KEYWORD, resultSet -> resultSet.getLong(1), pattern, pattern);
+        return total == null ? 0L : total;
     }
 
     /** 插入用户。主键与创建时间在插入后回填到实体，调用方拿到的是完整对象。 */
@@ -118,6 +161,12 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
     @Override
     public boolean revokeRole(long userId, long roleId) {
         return executor.update(SQL_REVOKE_ROLE, userId, roleId) > 0;
+    }
+
+    /** 清空用户的角色绑定，返回删除的行数。 */
+    @Override
+    public int deleteRolesByUserId(long userId) {
+        return executor.update(SQL_DELETE_ROLES_OF_USER, userId);
     }
 
     /** 查用户的角色，用户不存在时返回空列表。 */
@@ -163,6 +212,7 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
         role.setId(resultSet.getLong("id"));
         role.setRoleName(resultSet.getString("role_name"));
         role.setDescription(resultSet.getString("description"));
+        role.setStatus(RoleStatus.fromCode(resultSet.getInt("status")));
         role.setCreateTime(readTime(resultSet, "create_time"));
         return role;
     }

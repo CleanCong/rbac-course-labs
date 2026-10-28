@@ -1,10 +1,12 @@
 package com.rbac.dao.impl.mysql;
 
 import com.rbac.dao.RoleDao;
+import com.rbac.dao.impl.Conditions;
 import com.rbac.dao.impl.RowMapper;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.model.Permission;
 import com.rbac.model.Role;
+import com.rbac.model.RoleStatus;
 
 import javax.sql.DataSource;
 import java.sql.ResultSet;
@@ -21,7 +23,7 @@ import java.util.List;
 public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
 
     /** 查询列清单，与行映射保持一致。 */
-    private static final String COLUMNS = "id, role_name, description, create_time";
+    private static final String COLUMNS = "id, role_name, description, status, create_time";
 
     /** 按主键查。 */
     private static final String SQL_FIND_BY_ID = "SELECT " + COLUMNS + " FROM roles WHERE id = ?";
@@ -29,19 +31,37 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
     private static final String SQL_FIND_BY_NAME = "SELECT " + COLUMNS + " FROM roles WHERE role_name = ?";
     /** 全量查询，按主键排序保证两族输出一致。 */
     private static final String SQL_FIND_ALL = "SELECT " + COLUMNS + " FROM roles ORDER BY id";
-    /** 新增角色。描述允许为空，因此不参与非空约束。 */
-    private static final String SQL_INSERT = "INSERT INTO roles (role_name, description, create_time)"
-            + " VALUES (?, ?, ?)";
-    /** 修改角色名与描述。角色名有唯一约束，改名撞名会抛唯一冲突。 */
-    private static final String SQL_UPDATE = "UPDATE roles SET role_name = ?, description = ? WHERE id = ?";
+    /** 不带过滤条件的分页查询。 */
+    private static final String SQL_FIND_PAGED = "SELECT " + COLUMNS + " FROM roles ORDER BY id LIMIT ? OFFSET ?";
+    /** 带关键字的分页查询，角色名与说明任一命中即可。 */
+    private static final String SQL_FIND_BY_KEYWORD = "SELECT " + COLUMNS + " FROM roles"
+            + " WHERE role_name LIKE ? " + Conditions.escapeClause()
+            + " OR description LIKE ? " + Conditions.escapeClause()
+            + " ORDER BY id LIMIT ? OFFSET ?";
+    /** 不带过滤条件时统计总数。 */
+    private static final String SQL_COUNT_ALL = "SELECT COUNT(*) FROM roles";
+    /** 带关键字的统计，过滤条件与查询语句一致。 */
+    private static final String SQL_COUNT_BY_KEYWORD = "SELECT COUNT(*) FROM roles"
+            + " WHERE role_name LIKE ? " + Conditions.escapeClause()
+            + " OR description LIKE ? " + Conditions.escapeClause();
+    /** 新增角色。状态在建表时有默认值 1，这里显式写入，避免依赖默认值。 */
+    private static final String SQL_INSERT = "INSERT INTO roles (role_name, description, status, create_time)"
+            + " VALUES (?, ?, ?, ?)";
+    /** 修改角色名、描述与状态。角色名有唯一约束，改名撞名会抛唯一冲突。 */
+    private static final String SQL_UPDATE = "UPDATE roles SET role_name = ?, description = ?, status = ?"
+            + " WHERE id = ?";
     /** 删除角色。关联的授权记录与用户绑定由外键级联删除处理。 */
     private static final String SQL_DELETE = "DELETE FROM roles WHERE id = ?";
+    /** 只改状态，用于启用与禁用。 */
+    private static final String SQL_UPDATE_STATUS = "UPDATE roles SET status = ? WHERE id = ?";
     /** 给角色分配权限。重复分配撞复合主键，由调用方转成“无变化”。 */
     private static final String SQL_ASSIGN_PERMISSION = "INSERT INTO role_permissions (role_id, permission_id)"
             + " VALUES (?, ?)";
     /** 撤销角色上的某条权限。 */
     private static final String SQL_REVOKE_PERMISSION = "DELETE FROM role_permissions"
             + " WHERE role_id = ? AND permission_id = ?";
+    /** 清空角色上的全部权限，用于整体替换式的重新分配。 */
+    private static final String SQL_DELETE_PERMISSIONS_OF_ROLE = "DELETE FROM role_permissions WHERE role_id = ?";
     /** 查角色拥有的权限，用于“这个角色能做什么”的展示与核对。 */
     private static final String SQL_PERMISSIONS_OF_ROLE = "SELECT p.id, p.perm_code, p.perm_name, p.resource,"
             + " p.action, p.create_time FROM permissions p"
@@ -73,22 +93,54 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
         return executor.queryList(SQL_FIND_ALL, ROLE_MAPPER);
     }
 
-    /** 新增角色，创建时间由应用给值并回填。 */
+    /** 按关键字分页查询。说明列允许为空，NULL 不参与 LIKE 匹配，不影响其他条件的命中。 */
+    @Override
+    public List<Role> findByCondition(String keyword, int offset, int limit) {
+        if (!Conditions.hasText(keyword)) {
+            return executor.queryList(SQL_FIND_PAGED, ROLE_MAPPER, limit, offset);
+        }
+        String pattern = Conditions.likePattern(keyword);
+        return executor.queryList(SQL_FIND_BY_KEYWORD, ROLE_MAPPER, pattern, pattern, limit, offset);
+    }
+
+    /** 统计总数，过滤条件与查询语句一致。 */
+    @Override
+    public long countByCondition(String keyword) {
+        if (!Conditions.hasText(keyword)) {
+            Long total = executor.queryOne(SQL_COUNT_ALL, resultSet -> resultSet.getLong(1));
+            return total == null ? 0L : total;
+        }
+        String pattern = Conditions.likePattern(keyword);
+        Long total = executor.queryOne(SQL_COUNT_BY_KEYWORD, resultSet -> resultSet.getLong(1), pattern, pattern);
+        return total == null ? 0L : total;
+    }
+
+    /** 新增角色，创建时间由应用给值并回填。状态未指定时按启用处理，与建表默认值一致。 */
     @Override
     public long insert(Role role) {
         LocalDateTime createTime = role.getCreateTime() != null
                 ? role.getCreateTime().withNano(0)
                 : LocalDateTime.now().withNano(0);
         role.setCreateTime(createTime);
-        long id = executor.insert(SQL_INSERT, role.getRoleName(), role.getDescription(), createTime);
+        RoleStatus status = role.getStatus() != null ? role.getStatus() : RoleStatus.ENABLED;
+        role.setStatus(status);
+        long id = executor.insert(SQL_INSERT, role.getRoleName(), role.getDescription(),
+                status.getCode(), createTime);
         role.setId(id);
         return id;
     }
 
-    /** 修改角色名与描述。角色名有唯一约束，撞名会抛唯一冲突。 */
+    /** 修改角色名、描述与状态。实体没带状态时保留原值，避免一次改名把禁用的角色意外启用。 */
     @Override
     public boolean update(Role role) {
-        return executor.update(SQL_UPDATE, role.getRoleName(), role.getDescription(), role.getId()) > 0;
+        RoleStatus status = role.getStatus();
+        if (status == null) {
+            Role existing = findById(role.getId());
+            status = existing != null ? existing.getStatus() : RoleStatus.ENABLED;
+            role.setStatus(status);
+        }
+        return executor.update(SQL_UPDATE, role.getRoleName(), role.getDescription(),
+                status.getCode(), role.getId()) > 0;
     }
 
     /** 删除角色。该角色上的授权与用户绑定由外键级联删除。 */
@@ -114,6 +166,18 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
         return executor.update(SQL_REVOKE_PERMISSION, roleId, permissionId) > 0;
     }
 
+    /** 清空角色上的权限绑定，返回删除的行数。 */
+    @Override
+    public int deletePermissionsByRoleId(long roleId) {
+        return executor.update(SQL_DELETE_PERMISSIONS_OF_ROLE, roleId);
+    }
+
+    /** 只更新状态。返回 false 表示角色不存在。 */
+    @Override
+    public boolean updateStatus(long roleId, int status) {
+        return executor.update(SQL_UPDATE_STATUS, status, roleId) > 0;
+    }
+
     /** 查角色拥有的权限，按主键升序。 */
     @Override
     public List<Permission> findPermissionsByRoleId(long roleId) {
@@ -126,6 +190,7 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
         role.setId(resultSet.getLong("id"));
         role.setRoleName(resultSet.getString("role_name"));
         role.setDescription(resultSet.getString("description"));
+        role.setStatus(RoleStatus.fromCode(resultSet.getInt("status")));
         role.setCreateTime(resultSet.getObject("create_time", LocalDateTime.class));
         return role;
     }

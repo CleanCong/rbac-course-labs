@@ -87,9 +87,11 @@ CREATE TABLE roles (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '角色主键',
     role_name   VARCHAR(50)  NOT NULL                COMMENT '角色名，全局唯一',
     description VARCHAR(200) DEFAULT NULL            COMMENT '角色说明',
+    status      TINYINT      NOT NULL DEFAULT 1      COMMENT '状态：1 启用，0 禁用',
     create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_roles_role_name (role_name)
+    UNIQUE KEY uk_roles_role_name (role_name),
+    CONSTRAINT ck_roles_status CHECK (status IN (0, 1))
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci

@@ -6,6 +6,13 @@ import com.rbac.ds.DataSourceManager;
 import com.rbac.exception.ConfigException;
 import com.rbac.factory.DaoFactory;
 import com.rbac.init.DbInitializer;
+import com.rbac.service.PermissionService;
+import com.rbac.service.RoleService;
+import com.rbac.service.UserService;
+import com.rbac.service.impl.PermissionServiceImpl;
+import com.rbac.service.impl.RoleServiceImpl;
+import com.rbac.service.impl.UserServiceImpl;
+import com.rbac.tx.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
@@ -60,6 +67,36 @@ public final class Assembly implements AutoCloseable {
     /** 当前族的工厂，业务代码创建 DAO 的唯一入口。 */
     public DaoFactory currentFactory() {
         return manager.getCurrentFactory();
+    }
+
+    /**
+     * 当前族上的权限服务。
+     *
+     * 每次调用都新建，不做缓存。服务本身不持有状态，状态全在数据库里，
+     * 新建的开销只是几个对象；换来的是切换族之后拿到的服务自动连到新库，
+     * 不需要再写一段“切换时清理业务层缓存”的代码。
+     */
+    public PermissionService permissionService() {
+        return new PermissionServiceImpl(currentFactory().createPermissionDao());
+    }
+
+    /** 当前族上的角色服务。它复用同一个权限服务实例，保证分配与查询看到的权限集合一致。 */
+    public RoleService roleService() {
+        return roleService(permissionService());
+    }
+
+    /** 当前族上的用户服务。权限服务由外部传入，便于与角色服务共用同一个实例。 */
+    public UserService userService() {
+        PermissionService permissionService = permissionService();
+        DaoFactory factory = currentFactory();
+        return new UserServiceImpl(factory.createUserDao(), factory.createRoleDao(),
+                permissionService, new TransactionTemplate(manager.getDataSource()));
+    }
+
+    /** 用同一个权限服务组装角色服务，避免两个服务各自持有一份权限视图。 */
+    private RoleService roleService(PermissionService permissionService) {
+        return new RoleServiceImpl(currentFactory().createRoleDao(), permissionService,
+                new TransactionTemplate(manager.getDataSource()));
     }
 
     /**

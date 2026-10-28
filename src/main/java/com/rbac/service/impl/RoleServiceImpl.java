@@ -1,0 +1,232 @@
+package com.rbac.service.impl;
+
+import com.rbac.dao.RoleDao;
+import com.rbac.exception.DuplicateKeyException;
+import com.rbac.model.Permission;
+import com.rbac.model.Role;
+import com.rbac.model.RoleStatus;
+import com.rbac.service.PermissionService;
+import com.rbac.service.RoleService;
+import com.rbac.service.exception.BusinessException;
+import com.rbac.service.exception.PermissionDeniedException;
+import com.rbac.service.exception.RoleNotFoundException;
+import com.rbac.service.support.Validators;
+import com.rbac.tx.TransactionTemplate;
+
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 角色业务实现。
+ *
+ * 依赖三个东西：角色 DAO 负责落库，权限服务用来确认“要分配的权限确实存在”，
+ * 事务模板负责把“先清空、再写入”包成一个整体。
+ *
+ * 依赖的是 PermissionService 接口而不是 PermissionDao：需要的是“系统里有哪些权限”这个业务事实，
+ * 至于它是一次查询算出来的还是从缓存里拿的，角色服务不关心。
+ */
+public final class RoleServiceImpl implements RoleService {
+
+    /** 角色数据访问接口。 */
+    private final RoleDao roleDao;
+
+    /** 权限服务，只在分配业务里用来校验权限 id 是否合法。 */
+    private final PermissionService permissionService;
+
+    /** 事务模板，分配业务必须整体成功或整体失败。 */
+    private final TransactionTemplate transactionTemplate;
+
+    /** 构造注入。四个依赖全部是接口或工具，没有一个具体实现类，换数据库不需要改这里。 */
+    public RoleServiceImpl(RoleDao roleDao, PermissionService permissionService,
+                           TransactionTemplate transactionTemplate) {
+        this.roleDao = roleDao;
+        this.permissionService = permissionService;
+        this.transactionTemplate = transactionTemplate;
+    }
+
+    /**
+     * 新建角色。
+     *
+     * 重名检查先查一次是为了给出清楚的提示，但先查后插本身挡不住并发，
+     * 所以插入处还要捕获唯一约束异常再做一次翻译——两道都要有，少一道就会漏。
+     */
+    @Override
+    public Role createRole(Role role) {
+        if (role == null) {
+            throw new BusinessException("角色信息不能为空");
+        }
+        String name = Validators.requireText(role.getRoleName(), "角色名");
+        Validators.requireMaxLength(name, 50, "角色名");
+        Validators.requireMaxLength(role.getDescription(), 200, "角色说明");
+        if (roleDao.findByRoleName(name) != null) {
+            throw new BusinessException("角色名已存在：" + name);
+        }
+
+        role.setRoleName(name);
+        if (role.getStatus() == null) {
+            role.setStatus(RoleStatus.ENABLED);
+        }
+        if (role.getCreateTime() == null) {
+            role.setCreateTime(LocalDateTime.now().withNano(0));
+        }
+        try {
+            roleDao.insert(role);
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException("角色名已存在：" + name, e);
+        }
+        return role;
+    }
+
+    /** 修改角色。状态没传时沿用库里的值，避免一次改名把禁用角色意外改回启用。 */
+    @Override
+    public Role updateRole(Role role) {
+        if (role == null) {
+            throw new BusinessException("角色信息不能为空");
+        }
+        long id = Validators.requireId(role.getId(), "角色主键");
+        Role existing = roleDao.findById(id);
+        if (existing == null) {
+            throw new RoleNotFoundException("角色不存在：" + id);
+        }
+        String name = Validators.requireText(role.getRoleName(), "角色名");
+        Validators.requireMaxLength(name, 50, "角色名");
+        Validators.requireMaxLength(role.getDescription(), 200, "角色说明");
+
+        Role sameName = roleDao.findByRoleName(name);
+        if (sameName != null && !sameName.getId().equals(id)) {
+            throw new BusinessException("角色名已被占用：" + name);
+        }
+
+        role.setRoleName(name);
+        if (role.getStatus() == null) {
+            role.setStatus(existing.getStatus());
+        }
+        role.setCreateTime(existing.getCreateTime());
+        try {
+            roleDao.update(role);
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException("角色名已被占用：" + name, e);
+        }
+        return role;
+    }
+
+    /** 删除角色。授权与用户绑定由外键级联删除，这里只删主表一行。 */
+    @Override
+    public void deleteRole(Long roleId) {
+        long id = Validators.requireId(roleId, "角色主键");
+        if (roleDao.findById(id) == null) {
+            throw new RoleNotFoundException("角色不存在：" + id);
+        }
+        roleDao.deleteById(id);
+    }
+
+    /** 按主键查，找不到抛 RoleNotFoundException。 */
+    @Override
+    public Role findById(Long roleId) {
+        long id = Validators.requireId(roleId, "角色主键");
+        Role role = roleDao.findById(id);
+        if (role == null) {
+            throw new RoleNotFoundException("角色不存在：" + id);
+        }
+        return role;
+    }
+
+    /** 按角色名查，找不到返回 null，供“这个名字可用吗”这类判断使用。 */
+    @Override
+    public Role findByRoleName(String roleName) {
+        String name = Validators.requireText(roleName, "角色名");
+        return roleDao.findByRoleName(name);
+    }
+
+    /** 查询全部角色。数据量小，不提供分页版本，界面上的下拉框直接用这个。 */
+    @Override
+    public List<Role> findAll() {
+        return roleDao.findAll();
+    }
+
+    /** 按关键字分页，页码从 1 开始换算成 offset。 */
+    @Override
+    public List<Role> findRolesByCondition(String keyword, int page, int size) {
+        Validators.requirePage(page, size);
+        return roleDao.findByCondition(keyword, (page - 1) * size, size);
+    }
+
+    /** 统计总数，供上层算总页数。 */
+    @Override
+    public long countRolesByCondition(String keyword) {
+        return roleDao.countByCondition(keyword);
+    }
+
+    /** 禁用角色。已经是禁用状态就直接返回，重复操作不报错。 */
+    @Override
+    public void disableRole(Long roleId) {
+        changeStatus(roleId, RoleStatus.DISABLED);
+    }
+
+    /** 启用角色。 */
+    @Override
+    public void enableRole(Long roleId) {
+        changeStatus(roleId, RoleStatus.ENABLED);
+    }
+
+    /**
+     * 重新分配角色的权限。
+     *
+     * 三个步骤：确认角色存在、确认每个权限 id 都真实存在、在一个事务里先清后插。
+     *
+     * 权限合法性用一次 findAll 建集合来判断，而不是逐个 findById：
+     * 分配十条权限就是十次查询，而一次全量查询本来就要读的权限表只有几十行。
+     */
+    @Override
+    public void assignPermissionsToRole(Long roleId, List<Long> permissionIds) {
+        long id = Validators.requireId(roleId, "角色主键");
+        if (roleDao.findById(id) == null) {
+            throw new RoleNotFoundException("角色不存在：" + id);
+        }
+
+        List<Long> targets = permissionIds == null ? List.of() : permissionIds;
+        Set<Long> known = new HashSet<>();
+        for (Permission permission : permissionService.findAll()) {
+            known.add(permission.getId());
+        }
+        for (Long permissionId : targets) {
+            long pid = Validators.requireId(permissionId, "权限主键");
+            if (!known.contains(pid)) {
+                throw new PermissionDeniedException("权限不存在，无法分配：" + pid);
+            }
+        }
+
+        // 清空与写入必须在一起：拆成两次调用的话，清空成功而写入失败，这个角色的权限就没了
+        transactionTemplate.run(() -> {
+            roleDao.deletePermissionsByRoleId(id);
+            for (Long permissionId : targets) {
+                roleDao.assignPermission(id, permissionId);
+            }
+        });
+    }
+
+    /** 查角色拥有的权限，角色不存在时抛异常而不是返回空列表，避免把“查无此角色”误当成“没有任何权限”。 */
+    @Override
+    public List<Permission> getRolePermissions(Long roleId) {
+        long id = Validators.requireId(roleId, "角色主键");
+        if (roleDao.findById(id) == null) {
+            throw new RoleNotFoundException("角色不存在：" + id);
+        }
+        return roleDao.findPermissionsByRoleId(id);
+    }
+
+    /** 状态变更的共用实现。先查再改，顺带处理幂等。 */
+    private void changeStatus(Long roleId, RoleStatus target) {
+        long id = Validators.requireId(roleId, "角色主键");
+        Role role = roleDao.findById(id);
+        if (role == null) {
+            throw new RoleNotFoundException("角色不存在：" + id);
+        }
+        if (role.getStatus() == target) {
+            return;
+        }
+        roleDao.updateStatus(id, target.getCode());
+    }
+}

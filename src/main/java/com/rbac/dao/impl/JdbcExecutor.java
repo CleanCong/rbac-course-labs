@@ -3,6 +3,7 @@ package com.rbac.dao.impl;
 import com.rbac.exception.DataMappingException;
 import com.rbac.exception.PersistenceException;
 import com.rbac.exception.SchemaException;
+import com.rbac.tx.TransactionContext;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -38,6 +39,36 @@ public final class JdbcExecutor {
         this.translator = translator;
     }
 
+    /**
+     * 取本次操作要用的连接。
+     *
+     * 事务内直接复用绑定的那一条，这是“跨 DAO 事务”能成立的全部秘密：
+     * 业务层的两个 DAO 调用之间没有传过任何连接，靠的是同一个线程上绑着的那一条。
+     * 没有绑定就从池里借，行为与不做事务时完全一样。
+     */
+    private Connection acquire() throws SQLException {
+        Connection bound = TransactionContext.current();
+        return bound != null ? bound : dataSource.getConnection();
+    }
+
+    /**
+     * 用完释放。
+     *
+     * 只有“自己借的”才关闭；事务里那条连接由 TransactionTemplate 负责提交或回滚，
+     * 在这里关掉等于把还没提交的事务直接断掉。判断方式是比较对象身份，
+     * 因为池每次借出的是不同的代理对象，命中就一定是事务绑定的那一条。
+     */
+    private static void release(Connection connection) {
+        if (connection == null || connection == TransactionContext.current()) {
+            return;
+        }
+        try {
+            connection.close();
+        } catch (SQLException e) {
+            LOG.log(Level.FINE, "归还连接失败", e);
+        }
+    }
+
     /** 查一行，无结果返回 null。调用方需要自己判断 null 的含义。 */
     public <T> T queryOne(String sql, RowMapper<T> mapper, Object... params) {
         List<T> rows = queryList(sql, mapper, params);
@@ -47,37 +78,46 @@ public final class JdbcExecutor {
     /**
      * 查多行。
      *
-     * 连接、语句、结果集都用 try-with-resources 管理，看起来像是每次都在关闭物理连接，
-     * 实际上连接是从池里借的代理对象，close() 会转成归还，所以这里不需要额外的清理代码。
+     * 连接与语句分开管理：语句每次都用完即关，连接则区分是不是自己借的。
      * 无结果时返回空列表而不是 null，避免调用方每处都判空。
      */
     public <T> List<T> queryList(String sql, RowMapper<T> mapper, Object... params) {
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            bind(statement, params);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                List<T> rows = new ArrayList<>();
-                while (resultSet.next()) {
-                    rows.add(mapper.map(resultSet));
+        Connection connection = null;
+        try {
+            connection = acquire();
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                bind(statement, params);
+                try (ResultSet resultSet = statement.executeQuery()) {
+                    List<T> rows = new ArrayList<>();
+                    while (resultSet.next()) {
+                        rows.add(mapper.map(resultSet));
+                    }
+                    return rows;
                 }
-                return rows;
             }
         } catch (SQLException e) {
             throw translator.translate(e, sql);
         } catch (IllegalArgumentException e) {
             // 典型来源：UserStatus.fromCode 读到未知状态值，说明库里的数据被改坏了，不是查询本身有问题
             throw new DataMappingException("结果集映射失败：" + e.getMessage(), e);
+        } finally {
+            release(connection);
         }
     }
 
     /** 增删改，返回受影响行数。行数为 0 表示没有匹配的记录，由上层决定算不算失败。 */
     public int update(String sql, Object... params) {
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            bind(statement, params);
-            return statement.executeUpdate();
+        Connection connection = null;
+        try {
+            connection = acquire();
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                bind(statement, params);
+                return statement.executeUpdate();
+            }
         } catch (SQLException e) {
             throw translator.translate(e, sql);
+        } finally {
+            release(connection);
         }
     }
 
@@ -88,20 +128,25 @@ public final class JdbcExecutor {
      * 这里直接报错而不是返回 0，因为 0 会被上层误读成“插入失败”。
      */
     public long insert(String sql, Object... params) {
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            bind(statement, params);
-            statement.executeUpdate();
-            try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) {
-                    long id = keys.getLong(1);
-                    LOG.fine("插入成功，生成主键 " + id);
-                    return id;
+        Connection connection = null;
+        try {
+            connection = acquire();
+            try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                bind(statement, params);
+                statement.executeUpdate();
+                try (ResultSet keys = statement.getGeneratedKeys()) {
+                    if (keys.next()) {
+                        long id = keys.getLong(1);
+                        LOG.fine("插入成功，生成主键 " + id);
+                        return id;
+                    }
+                    throw new PersistenceException("插入成功但驱动未返回生成主键：" + sql);
                 }
-                throw new PersistenceException("插入成功但驱动未返回生成主键：" + sql);
             }
         } catch (SQLException e) {
             throw translator.translate(e, sql);
+        } finally {
+            release(connection);
         }
     }
 

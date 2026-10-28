@@ -26,6 +26,17 @@ public interface UserDao {
     /** 查询全部用户，无数据返回空列表。 */
     List<User> findAll();
 
+    /**
+     * 按关键字分页查询。keyword 为空表示不过滤，否则同时匹配登录名与邮箱。
+     *
+     * offset 与 limit 由业务层按页码换算后传入，DAO 不认识“第几页”这种概念：
+     * 页码越界该报错还是返回空页，属于业务规则，不该由数据访问层决定。
+     */
+    List<User> findByCondition(String keyword, int offset, int limit);
+
+    /** 统计符合关键字的用户总数，与 findByCondition 用同一套过滤条件，供分页计算总页数。 */
+    long countByCondition(String keyword);
+
     /** 插入用户，返回生成的主键。创建时间与主键都会回填到传入的实体上。 */
     long insert(User user);
 
@@ -50,6 +61,15 @@ public interface UserDao {
 
     /** 撤销角色，返回是否真的删除了关联行。 */
     boolean revokeRole(long userId, long roleId);
+
+    /**
+     * 清空该用户的全部角色绑定，返回删除的行数。
+     *
+     * “重新分配”的语义是把角色集合整体替换掉，逐个撤销需要先查出旧集合，
+     * 一次删除既少一次往返，也避免查与删之间集合发生变化。
+     * 这个方法与后面的批量授予必须处在同一事务里，否则中途失败会留下一个没有角色的用户。
+     */
+    int deleteRolesByUserId(long userId);
 
     /** 查询用户的全部角色，无数据返回空列表。 */
     List<Role> findRolesByUserId(long userId);
