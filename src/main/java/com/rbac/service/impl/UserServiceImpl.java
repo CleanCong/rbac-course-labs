@@ -3,6 +3,7 @@ package com.rbac.service.impl;
 import com.rbac.dao.RoleDao;
 import com.rbac.dao.UserDao;
 import com.rbac.exception.DuplicateKeyException;
+import com.rbac.exception.ForeignKeyViolationException;
 import com.rbac.model.Permission;
 import com.rbac.model.Role;
 import com.rbac.model.User;
@@ -249,7 +250,14 @@ public final class UserServiceImpl implements UserService {
         transactionTemplate.run(() -> {
             userDao.deleteRolesByUserId(id);
             for (Long roleId : targets) {
-                userDao.assignRole(id, roleId);
+                try {
+                    userDao.assignRole(id, roleId);
+                } catch (ForeignKeyViolationException e) {
+                    // 校验发生在事务外，这期间角色可能被别的请求删掉了。
+                    // 外键异常对用户没有意义，翻译成“角色不存在”，同时让事务回滚，
+                    // 否则这个用户会被清空角色之后停在半路。
+                    throw new RoleNotFoundException("角色已被删除，无法分配：" + roleId);
+                }
             }
         });
     }

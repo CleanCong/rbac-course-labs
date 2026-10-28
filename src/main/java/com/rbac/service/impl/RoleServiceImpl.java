@@ -2,6 +2,7 @@ package com.rbac.service.impl;
 
 import com.rbac.dao.RoleDao;
 import com.rbac.exception.DuplicateKeyException;
+import com.rbac.exception.ForeignKeyViolationException;
 import com.rbac.model.Permission;
 import com.rbac.model.Role;
 import com.rbac.model.RoleStatus;
@@ -202,7 +203,13 @@ public final class RoleServiceImpl implements RoleService {
         transactionTemplate.run(() -> {
             roleDao.deletePermissionsByRoleId(id);
             for (Long permissionId : targets) {
-                roleDao.assignPermission(id, permissionId);
+                try {
+                    roleDao.assignPermission(id, permissionId);
+                } catch (ForeignKeyViolationException e) {
+                    // 权限在校验之后、插入之前被删掉了。外键异常直接抛到界面上没人看得懂，
+                    // 翻译成业务异常，并让事务整体回滚到清空之前。
+                    throw new PermissionDeniedException("权限已被删除，无法分配：" + permissionId);
+                }
             }
         });
     }
