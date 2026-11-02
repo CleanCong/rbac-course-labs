@@ -1,11 +1,15 @@
 #!/usr/bin/env sh
 # ---------------------------------------------------------------
-#  RBAC 持久化层演示的一键运行脚本（Linux / macOS）
+#  RBAC 项目一键运行脚本（Linux / macOS）
 #
-#  ./run.sh          使用 db.properties 里的 db.current
-#  ./run.sh sqlite   强制跑 SQLite，不需要安装任何数据库
-#  ./run.sh mysql    强制跑 MySQL
-#  ./run.sh all      跑配置里的所有族并比对结果
+#  ./run.sh                    实验一演示，按 db.properties 的 db.current
+#  ./run.sh sqlite             实验一演示，强制 SQLite
+#  ./run.sh all                实验一演示，跑全部族并比对
+#  ./run.sh service            实验三业务层演示，按当前族
+#  ./run.sh service sqlite     实验三业务层演示，强制 SQLite
+#
+#  只有 demo 和 service 会被当成程序名，其他参数一律当族名，
+#  所以旧写法 ./run.sh sqlite 仍然有效。
 #
 #  需要 JDK 17 及以上。有 Maven 就用 Maven 构建，
 #  没有 Maven 时复用已经存在的 target/classes。
@@ -18,7 +22,23 @@ if ! command -v java >/dev/null 2>&1; then
     exit 1
 fi
 
-FAMILY="$1"
+PROG="$1"
+FAMILY="$2"
+
+case "$PROG" in
+    demo|service)
+        ;;
+    *)
+        # 第一个参数不是程序名，按旧用法当成族名
+        FAMILY="$PROG"
+        PROG="demo"
+        ;;
+esac
+
+# 业务层演示一次只跑一个族，all 视为“用配置里的当前族”
+if [ "$PROG" = "service" ] && [ "$FAMILY" = "all" ]; then
+    FAMILY=""
+fi
 
 # classpath 分隔符跟着系统走：Windows 的 Git Bash 里 java 仍然按 ; 解析
 case "$(uname -s 2>/dev/null)" in
@@ -37,17 +57,27 @@ elif [ -f "target/classes/com/rbac/demo/DemoMain.class" ]; then
     echo "[跳过] 未找到 Maven，复用已有的 target/classes"
 else
     echo "[错误] 既没有 Maven 也没有已构建的产物"
-    echo "       请安装 Maven，或者用 IntelliJ IDEA 打开 pom.xml 直接运行 com.rbac.demo.DemoMain"
+    echo "       请安装 Maven，或者用 IntelliJ IDEA 打开 pom.xml 直接运行"
     exit 1
 fi
 
-if [ -z "$FAMILY" ] || [ "$FAMILY" = "all" ]; then
-    echo "[2/2] 按 db.properties 里的 db.current 运行 ..."
-    java -cp "$CP" com.rbac.demo.DemoMain
+if [ "$PROG" = "service" ]; then
+    if [ -z "$FAMILY" ]; then
+        echo "[2/2] 运行实验三业务层演示，按 db.properties 的 db.current ..."
+        java -cp "$CP" com.rbac.demo.BusinessClient
+    else
+        echo "[2/2] 运行实验三业务层演示，族 $FAMILY ..."
+        java -cp "$CP" com.rbac.demo.BusinessClient "$FAMILY"
+    fi
     CODE=$?
 else
-    echo "[2/2] 在族 $FAMILY 上运行 ..."
-    java -cp "$CP" com.rbac.demo.DemoMain "$FAMILY"
+    if [ -z "$FAMILY" ] || [ "$FAMILY" = "all" ]; then
+        echo "[2/2] 运行实验一演示，按 db.properties 的 db.current ..."
+        java -cp "$CP" com.rbac.demo.DemoMain
+    else
+        echo "[2/2] 运行实验一演示，族 $FAMILY ..."
+        java -cp "$CP" com.rbac.demo.DemoMain "$FAMILY"
+    fi
     CODE=$?
 fi
 
@@ -57,5 +87,6 @@ if [ "$CODE" -eq 0 ]; then
 else
     echo "[失败] 退出码 $CODE，请查看上面的输出"
     echo "       如果某个数据库连不上，可以试：./run.sh sqlite"
+    echo "       跑实验三的业务层演示：./run.sh service sqlite"
 fi
 exit "$CODE"

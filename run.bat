@@ -1,12 +1,16 @@
 @echo off
 setlocal
 rem ---------------------------------------------------------------
-rem  One-click runner for the RBAC persistence demo (Windows).
+rem  One-click runner for the RBAC project (Windows).
 rem
-rem  run.bat          use the family set by db.current in db.properties
-rem  run.bat sqlite   force SQLite (no database installation needed)
-rem  run.bat mysql    force MySQL
-rem  run.bat all      run every configured family and compare results
+rem  run.bat                    lab1 demo, family from db.current
+rem  run.bat sqlite             lab1 demo, force SQLite
+rem  run.bat all                lab1 demo, every configured family
+rem  run.bat service            lab3 business demo, family from db.current
+rem  run.bat service sqlite     lab3 business demo, force SQLite
+rem
+rem  Only "demo" and "service" are read as program names; anything else
+rem  is treated as a family, so the old "run.bat sqlite" still works.
 rem
 rem  Requires JDK 17+. Maven is used when available; if it is absent,
 rem  an already built target\classes is reused.
@@ -21,7 +25,22 @@ if errorlevel 1 (
     exit /b 1
 )
 
+set "PROG=%~1"
+set "FAMILY=%~2"
+
+if /i "%PROG%"=="demo" goto PROGRAM_READY
+if /i "%PROG%"=="service" goto PROGRAM_READY
+
+rem First argument is not a program name, so treat it as a family.
 set "FAMILY=%~1"
+set "PROG=demo"
+
+:PROGRAM_READY
+rem The business demo runs one family at a time, so "all" means "use db.current".
+if /i "%PROG%"=="service" (
+    if /i "%FAMILY%"=="all" set "FAMILY="
+)
+
 set "CP=target\classes;target\lib\*"
 
 rem ---- build ----
@@ -45,20 +64,31 @@ if errorlevel 1 (
 )
 
 rem ---- run ----
-rem "all" means: leave db.current alone and let the demo walk every family
-if "%FAMILY%"=="" goto RUN_DEFAULT
-if /i "%FAMILY%"=="all" goto RUN_DEFAULT
+if /i "%PROG%"=="service" goto RUN_SERVICE
 
-echo [2/2] Running demo on family: %FAMILY%
+if "%FAMILY%"=="" goto RUN_DEMO_DEFAULT
+if /i "%FAMILY%"=="all" goto RUN_DEMO_DEFAULT
+
+echo [2/2] Running lab1 demo on family: %FAMILY%
 java -cp "%CP%" com.rbac.demo.DemoMain %FAMILY%
 goto REPORT
 
-:RUN_DEFAULT
-echo [2/2] Running demo with db.current from db.properties ...
+:RUN_DEMO_DEFAULT
+echo [2/2] Running lab1 demo with db.current from db.properties ...
 java -cp "%CP%" com.rbac.demo.DemoMain
+goto REPORT
+
+:RUN_SERVICE
+if "%FAMILY%"=="" (
+    echo [2/2] Running lab3 business demo with db.current from db.properties ...
+    java -cp "%CP%" com.rbac.demo.BusinessClient
+) else (
+    echo [2/2] Running lab3 business demo on family: %FAMILY%
+    java -cp "%CP%" com.rbac.demo.BusinessClient %FAMILY%
+)
+goto REPORT
 
 :REPORT
-
 set "CODE=%ERRORLEVEL%"
 echo.
 if "%CODE%"=="0" (
@@ -66,5 +96,6 @@ if "%CODE%"=="0" (
 ) else (
     echo [FAILED] Exit code %CODE%. See the messages above.
     echo          If a database is unreachable, try: run.bat sqlite
+    echo          For the business demo: run.bat service sqlite
 )
 exit /b %CODE%

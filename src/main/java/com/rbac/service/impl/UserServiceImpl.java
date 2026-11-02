@@ -38,8 +38,7 @@ public final class UserServiceImpl implements UserService {
     /**
      * BCrypt 的计算轮数。
      *
-     * 10 是 jbcrypt 的默认值，单次约几十毫秒。实验一为了演示快用了 4 轮，
-     * 那只是为了让演示程序跑得快，正式的业务代码不该为了省几十毫秒牺牲强度。
+     * 10 是 jbcrypt 的默认值，单次约几十毫秒。
      */
     private static final int BCRYPT_ROUNDS = 10;
 
