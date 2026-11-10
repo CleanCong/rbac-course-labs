@@ -19,7 +19,7 @@ import java.util.List;
 public final class MysqlPermissionDao extends MysqlDaoSupport implements PermissionDao {
 
     /** 查询列清单，与行映射保持一致。 */
-    private static final String COLUMNS = "id, perm_code, perm_name, resource, action, create_time";
+    private static final String COLUMNS = "id, parent_id, perm_code, perm_name, resource, action, override_parent, create_time";
 
     /** 按主键查。 */
     private static final String SQL_FIND_BY_ID = "SELECT " + COLUMNS + " FROM permissions WHERE id = ?";
@@ -31,15 +31,17 @@ public final class MysqlPermissionDao extends MysqlDaoSupport implements Permiss
     private static final String SQL_FIND_BY_RESOURCE = "SELECT " + COLUMNS
             + " FROM permissions WHERE resource = ? ORDER BY action";
     /** 未分配给任何角色的权限：这是合法状态，必须用 LEFT JOIN 才查得出来。 */
-    private static final String SQL_FIND_UNASSIGNED = "SELECT p.id, p.perm_code, p.perm_name, p.resource,"
-            + " p.action, p.create_time FROM permissions p"
+    private static final String SQL_FIND_UNASSIGNED = "SELECT p.id, p.parent_id, p.perm_code, p.perm_name,"
+            + " p.resource, p.action, p.override_parent, p.create_time FROM permissions p"
             + " LEFT JOIN role_permissions rp ON rp.permission_id = p.id"
             + " WHERE rp.permission_id IS NULL ORDER BY p.id";
     /** 新增权限。perm_code 与 resource/action 之间存在冗余，插入时必须保证三者自洽。 */
-    private static final String SQL_INSERT = "INSERT INTO permissions (perm_code, perm_name, resource, action,"
-            + " create_time) VALUES (?, ?, ?, ?, ?)";
+    private static final String SQL_INSERT = "INSERT INTO permissions (parent_id, perm_code, perm_name,"
+            + " resource, action, override_parent, create_time) VALUES (?, ?, ?, ?, ?, ?, ?)";
     /** 只允许改显示名：perm_code 是权限判定的权威标识，resource/action 是它的两个维度，三者一旦生成即不可变。 */
     private static final String SQL_UPDATE = "UPDATE permissions SET perm_name = ? WHERE id = ?";
+    /** 单独改父子关系，用于节点的移动。与改名分开，避免一次误传把父节点清空。 */
+    private static final String SQL_UPDATE_PARENT = "UPDATE permissions SET parent_id = ? WHERE id = ?";
     /** 删除权限。已分配的记录由外键级联删除，这也是这个操作要谨慎的原因。 */
     private static final String SQL_DELETE = "DELETE FROM permissions WHERE id = ?";
 
@@ -87,8 +89,9 @@ public final class MysqlPermissionDao extends MysqlDaoSupport implements Permiss
                 ? permission.getCreateTime().withNano(0)
                 : LocalDateTime.now().withNano(0);
         permission.setCreateTime(createTime);
-        long id = executor.insert(SQL_INSERT, permission.getPermCode(), permission.getPermName(),
-                permission.getResource(), permission.getAction(), createTime);
+        long id = executor.insert(SQL_INSERT, permission.getParentId(), permission.getPermCode(),
+                permission.getPermName(), permission.getResource(), permission.getAction(),
+                permission.isOverrideParent() ? 1 : 0, createTime);
         permission.setId(id);
         return id;
     }
@@ -99,20 +102,29 @@ public final class MysqlPermissionDao extends MysqlDaoSupport implements Permiss
         return executor.update(SQL_UPDATE, permission.getPermName(), permission.getId()) > 0;
     }
 
+    /** 只更新父节点。传 null 表示把这个节点提升为根。 */
+    @Override
+    public boolean updateParent(long id, Long parentId) {
+        return executor.update(SQL_UPDATE_PARENT, parentId, id) > 0;
+    }
+
     /** 删除权限，已分配的记录随外键级联删除。 */
     @Override
     public boolean deleteById(long id) {
         return executor.update(SQL_DELETE, id) > 0;
     }
 
-    /** 权限行转实体，时间列直接取 LocalDateTime。 */
+    /** 权限行转实体。parent_id 允许为空，用 wasNull 判断，不依赖驱动对 NULL 的类型转换。 */
     private static Permission mapPermission(ResultSet resultSet) throws SQLException {
         Permission permission = new Permission();
         permission.setId(resultSet.getLong("id"));
+        long rawParentId = resultSet.getLong("parent_id");
+        permission.setParentId(resultSet.wasNull() ? null : rawParentId);
         permission.setPermCode(resultSet.getString("perm_code"));
         permission.setPermName(resultSet.getString("perm_name"));
         permission.setResource(resultSet.getString("resource"));
         permission.setAction(resultSet.getString("action"));
+        permission.setOverrideParent(resultSet.getInt("override_parent") == 1);
         permission.setCreateTime(resultSet.getObject("create_time", LocalDateTime.class));
         return permission;
     }

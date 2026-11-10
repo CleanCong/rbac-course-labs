@@ -182,33 +182,65 @@ public final class RoleServiceImpl implements RoleService {
      */
     @Override
     public void assignPermissionsToRole(Long roleId, List<Long> permissionIds) {
+        assignPermissionsToRole(roleId, permissionIds, List.of());
+    }
+
+    /**
+     * 带拒绝的整体替换。
+     *
+     * 三个列表的语义不同：granted 是要给它的，denied 是明确不给的，
+     * 两个都没出现的表示没表过态，由继承决定。校验阶段先把"权限不存在"和
+     * "同一权限既给又禁"挡掉，再进事务，避免写了一半才发现参数有问题。
+     */
+    @Override
+    public void assignPermissionsToRole(Long roleId, List<Long> grantedIds, List<Long> deniedIds) {
         long id = Validators.requireId(roleId, "角色主键");
         if (roleDao.findById(id) == null) {
             throw new RoleNotFoundException("角色不存在：" + id);
         }
 
-        List<Long> targets = permissionIds == null ? List.of() : permissionIds;
+        List<Long> granted = grantedIds == null ? List.of() : grantedIds;
+        List<Long> denied = deniedIds == null ? List.of() : deniedIds;
         Set<Long> known = new HashSet<>();
         for (Permission permission : permissionService.findAll()) {
             known.add(permission.getId());
         }
-        for (Long permissionId : targets) {
+
+        Set<Long> seen = new HashSet<>();
+        for (Long permissionId : granted) {
             long pid = Validators.requireId(permissionId, "权限主键");
             if (!known.contains(pid)) {
                 throw new PermissionDeniedException("权限不存在，无法分配：" + pid);
+            }
+            seen.add(pid);
+        }
+        for (Long permissionId : denied) {
+            long pid = Validators.requireId(permissionId, "权限主键");
+            if (!known.contains(pid)) {
+                throw new PermissionDeniedException("权限不存在，无法拒绝：" + pid);
+            }
+            if (!seen.add(pid)) {
+                throw new BusinessException("同一条权限不能既授予又拒绝：" + pid);
             }
         }
 
         // 清空与写入必须在一起：拆成两次调用的话，清空成功而写入失败，这个角色的权限就没了
         transactionTemplate.run(() -> {
             roleDao.deletePermissionsByRoleId(id);
-            for (Long permissionId : targets) {
+            for (Long permissionId : granted) {
                 try {
                     roleDao.assignPermission(id, permissionId);
                 } catch (ForeignKeyViolationException e) {
                     // 权限在校验之后、插入之前被删掉了。外键异常直接抛到界面上没人看得懂，
                     // 翻译成业务异常，并让事务整体回滚到清空之前。
                     throw new PermissionDeniedException("权限已被删除，无法分配：" + permissionId);
+                }
+            }
+            for (Long permissionId : denied) {
+                try {
+                    roleDao.assignPermission(id, permissionId, true);
+                } catch (ForeignKeyViolationException e) {
+                    throw new PermissionDeniedException("权限已被删除，无法拒绝：" + permissionId);
                 }
             }
         });

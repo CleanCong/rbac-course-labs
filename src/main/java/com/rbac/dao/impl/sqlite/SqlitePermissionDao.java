@@ -18,7 +18,7 @@ import java.util.List;
 public final class SqlitePermissionDao extends SqliteDaoSupport implements PermissionDao {
 
     /** 查询列清单，与行映射保持一致。 */
-    private static final String COLUMNS = "id, perm_code, perm_name, resource, action, create_time";
+    private static final String COLUMNS = "id, parent_id, perm_code, perm_name, resource, action, override_parent, create_time";
 
     /** 按主键查。 */
     private static final String SQL_FIND_BY_ID = "SELECT " + COLUMNS + " FROM permissions WHERE id = ?";
@@ -30,15 +30,17 @@ public final class SqlitePermissionDao extends SqliteDaoSupport implements Permi
     private static final String SQL_FIND_BY_RESOURCE = "SELECT " + COLUMNS
             + " FROM permissions WHERE resource = ? ORDER BY action";
     /** 未分配给任何角色的权限，用 LEFT JOIN 找出关联表里没有对应记录的行。 */
-    private static final String SQL_FIND_UNASSIGNED = "SELECT p.id, p.perm_code, p.perm_name, p.resource,"
-            + " p.action, p.create_time FROM permissions p"
+    private static final String SQL_FIND_UNASSIGNED = "SELECT p.id, p.parent_id, p.perm_code, p.perm_name,"
+            + " p.resource, p.action, p.override_parent, p.create_time FROM permissions p"
             + " LEFT JOIN role_permissions rp ON rp.permission_id = p.id"
             + " WHERE rp.permission_id IS NULL ORDER BY p.id";
     /** 新增权限，三个标识列必须自洽。 */
-    private static final String SQL_INSERT = "INSERT INTO permissions (perm_code, perm_name, resource, action,"
-            + " create_time) VALUES (?, ?, ?, ?, ?)";
+    private static final String SQL_INSERT = "INSERT INTO permissions (parent_id, perm_code, perm_name,"
+            + " resource, action, override_parent, create_time) VALUES (?, ?, ?, ?, ?, ?, ?)";
     /** 只改显示名，权限标识与两个维度不可变。 */
     private static final String SQL_UPDATE = "UPDATE permissions SET perm_name = ? WHERE id = ?";
+    /** 单独改父子关系，用于节点移动。 */
+    private static final String SQL_UPDATE_PARENT = "UPDATE permissions SET parent_id = ? WHERE id = ?";
     /** 删除权限，已分配的记录随外键级联删除。 */
     private static final String SQL_DELETE = "DELETE FROM permissions WHERE id = ?";
 
@@ -86,8 +88,9 @@ public final class SqlitePermissionDao extends SqliteDaoSupport implements Permi
                 ? permission.getCreateTime().withNano(0)
                 : LocalDateTime.now().withNano(0);
         permission.setCreateTime(createTime);
-        long id = executor.insert(SQL_INSERT, permission.getPermCode(), permission.getPermName(),
-                permission.getResource(), permission.getAction(), createTime);
+        long id = executor.insert(SQL_INSERT, permission.getParentId(), permission.getPermCode(),
+                permission.getPermName(), permission.getResource(), permission.getAction(),
+                permission.isOverrideParent() ? 1 : 0, createTime);
         permission.setId(id);
         return id;
     }
@@ -104,14 +107,25 @@ public final class SqlitePermissionDao extends SqliteDaoSupport implements Permi
         return executor.update(SQL_DELETE, id) > 0;
     }
 
+    /** 只更新父节点。传 null 表示把这个节点提升为根。 */
+    @Override
+    public boolean updateParent(long id, Long parentId) {
+        return executor.update(SQL_UPDATE_PARENT, parentId, id) > 0;
+    }
+
     /** 权限行转实体，时间列交给 readTime 解析。 */
     private static Permission mapPermission(ResultSet resultSet) throws SQLException {
         Permission permission = new Permission();
         permission.setId(resultSet.getLong("id"));
+        // parent_id 允许为空。sqlite-jdbc 的 getObject(col, Long.class) 遇到 NULL 会直接抛
+        // “Bad value for type Long”，所以先按 long 读，再用 wasNull 判断刚才那一列是不是空。
+        long rawParentId = resultSet.getLong("parent_id");
+        permission.setParentId(resultSet.wasNull() ? null : rawParentId);
         permission.setPermCode(resultSet.getString("perm_code"));
         permission.setPermName(resultSet.getString("perm_name"));
         permission.setResource(resultSet.getString("resource"));
         permission.setAction(resultSet.getString("action"));
+        permission.setOverrideParent(resultSet.getInt("override_parent") == 1);
         permission.setCreateTime(readTime(resultSet, "create_time"));
         return permission;
     }

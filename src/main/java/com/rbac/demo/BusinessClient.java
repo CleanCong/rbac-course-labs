@@ -128,7 +128,7 @@ public final class BusinessClient {
         login(userService);
         Role role = createRoleAndAssignPermissions(roleService, permissionService);
         assignRole(userService, role);
-        calculatePermissions(userService, roleService);
+        calculatePermissions(userService, roleService, permissionService);
         buildTree(permissionService);
         paging(userService);
     }
@@ -207,8 +207,9 @@ public final class BusinessClient {
         check("重新分配后又有了 1 个角色", userService.getUserRoles(user.getId()).size() == 1);
     }
 
-    /** 权限计算：跨角色去重、父链继承、禁用角色不贡献权限。 */
-    private void calculatePermissions(UserService userService, RoleService roleService) {
+    /** 权限计算：跨角色去重、父链继承、向下展开、覆盖剪枝、禁用角色不贡献权限。 */
+    private void calculatePermissions(UserService userService, RoleService roleService,
+                                      PermissionService permissionService) {
         System.out.println();
         System.out.println("  5. 权限计算（用户 → 角色 → 权限树）");
         User user = userService.login(NEW_USERNAME, RAW_PASSWORD);
@@ -218,14 +219,38 @@ public final class BusinessClient {
         check("包含三条叶子权限", codes.containsAll(List.of("user:read", "user:add", "role:read")));
         check("沿父链继承出 user", codes.contains("user"));
         check("沿父链继承出 role", codes.contains("role"));
-        check("总数为 5（3 叶子 + 2 父节点）", codes.size() == 5);
+        check("沿父链一直补到根 system", codes.contains("system"));
+        check("总数为 6（3 叶子 + 2 资源组 + 1 根）", codes.size() == 6);
 
         // 角色禁用之后，它贡献的权限应当全部消失
         Role role = roleService.findByRoleName(NEW_ROLE_NAME);
         roleService.disableRole(role.getId());
         check("角色禁用后不再贡献权限", userService.getUserPermissionCodes(user.getId()).isEmpty());
         roleService.enableRole(role.getId());
-        check("角色启用后权限恢复", userService.getUserPermissionCodes(user.getId()).size() == 5);
+        check("角色启用后权限恢复", userService.getUserPermissionCodes(user.getId()).size() == 6);
+
+        // 把角色的权限整体换成一个 system 组，验证向下继承：一行授予换回整棵子树
+        Permission system = permissionService.findByPermCode("system");
+        Permission deleteUser = permissionService.findByPermCode("user:delete");
+        check("种子里有 system 与 user:delete", system != null && deleteUser != null);
+        if (system == null || deleteUser == null) {
+            return;
+        }
+
+        roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()));
+        Set<String> expanded = userService.getUserPermissionCodes(user.getId());
+        value("授予 system 后展开", expanded);
+        check("授予一个组换回 13 条", expanded.size() == 13);
+        check("深层叶子被带出来", expanded.contains("user:add") && expanded.contains("perm:assign"));
+
+        // 在授予组的同时明确拒绝一条，模拟界面上把某个子节点点掉
+        roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()),
+                List.of(deleteUser.getId()));
+        Set<String> denied = userService.getUserPermissionCodes(user.getId());
+        value("拒绝 user:delete 后", denied);
+        check("拒绝后剩 12 条", denied.size() == 12);
+        check("被拒绝的那条不在集合里", !denied.contains("user:delete"));
+        check("同分支其他权限不受影响", denied.contains("user:read") && denied.contains("user:update"));
     }
 
     /**
@@ -416,7 +441,7 @@ public final class BusinessClient {
 
     /** 把树画成一行，形如 root[user(4), role(3), perm(2)]。 */
     private static String describeTree(PermissionComponent root) {
-        StringBuilder text = new StringBuilder(root.getCode()).append('[');
+        StringBuilder text = new StringBuilder(root.getPermCode()).append('[');
         List<PermissionComponent> children = root instanceof PermissionGroup
                 ? ((PermissionGroup) root).getChildren()
                 : List.of();
@@ -425,7 +450,7 @@ public final class BusinessClient {
             if (i > 0) {
                 text.append(", ");
             }
-            text.append(child.getCode());
+            text.append(child.getPermCode());
             if (child instanceof PermissionGroup) {
                 text.append('(').append(((PermissionGroup) child).getChildren().size()).append(')');
             }

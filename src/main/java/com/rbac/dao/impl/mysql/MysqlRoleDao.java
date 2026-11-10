@@ -5,6 +5,7 @@ import com.rbac.dao.impl.Conditions;
 import com.rbac.dao.impl.RowMapper;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.model.Permission;
+import com.rbac.model.PermissionGrant;
 import com.rbac.model.Role;
 import com.rbac.model.RoleStatus;
 
@@ -57,18 +58,29 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
     /** 给角色分配权限。重复分配撞复合主键，由调用方转成“无变化”。 */
     private static final String SQL_ASSIGN_PERMISSION = "INSERT INTO role_permissions (role_id, permission_id)"
             + " VALUES (?, ?)";
+    /**
+     * 写授权记录并指定状态。重复时改状态而不是报错：
+     * 把某条权限从授予改成拒绝是一次正当操作，不该逼调用方先删再插。
+     */
+    private static final String SQL_UPSERT_PERMISSION = "INSERT INTO role_permissions (role_id, permission_id,"
+            + " effect) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE effect = VALUES(effect)";
+    /** 角色的全部授权记录，带状态。 */
+    private static final String SQL_GRANTS_OF_ROLE = "SELECT p.id, p.parent_id, p.perm_code, p.perm_name,"
+            + " p.resource, p.action, p.override_parent, p.create_time, rp.effect FROM permissions p"
+            + " JOIN role_permissions rp ON rp.permission_id = p.id WHERE rp.role_id = ? ORDER BY p.id";
     /** 撤销角色上的某条权限。 */
     private static final String SQL_REVOKE_PERMISSION = "DELETE FROM role_permissions"
             + " WHERE role_id = ? AND permission_id = ?";
     /** 清空角色上的全部权限，用于整体替换式的重新分配。 */
     private static final String SQL_DELETE_PERMISSIONS_OF_ROLE = "DELETE FROM role_permissions WHERE role_id = ?";
     /** 查角色拥有的权限，用于“这个角色能做什么”的展示与核对。 */
-    private static final String SQL_PERMISSIONS_OF_ROLE = "SELECT p.id, p.perm_code, p.perm_name, p.resource,"
-            + " p.action, p.create_time FROM permissions p"
+    private static final String SQL_PERMISSIONS_OF_ROLE = "SELECT p.id, p.parent_id, p.perm_code, p.perm_name,"
+            + " p.resource, p.action, p.override_parent, p.create_time FROM permissions p"
             + " JOIN role_permissions rp ON rp.permission_id = p.id WHERE rp.role_id = ? ORDER BY p.id";
 
     private static final RowMapper<Role> ROLE_MAPPER = MysqlRoleDao::mapRole;
     private static final RowMapper<Permission> PERMISSION_MAPPER = MysqlRoleDao::mapPermission;
+    private static final RowMapper<PermissionGrant> GRANT_MAPPER = MysqlRoleDao::mapGrant;
 
     /** 注入本族数据源，三个 DAO 共用同一个池。 */
     public MysqlRoleDao(DataSource dataSource) {
@@ -184,6 +196,18 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
         return executor.queryList(SQL_PERMISSIONS_OF_ROLE, PERMISSION_MAPPER, roleId);
     }
 
+    /** 写一条带状态的授权记录。 */
+    @Override
+    public boolean assignPermission(long roleId, long permissionId, boolean denied) {
+        return executor.update(SQL_UPSERT_PERMISSION, roleId, permissionId, denied ? "DENY" : "GRANT") > 0;
+    }
+
+    /** 角色的全部授权记录，带授予/拒绝状态。 */
+    @Override
+    public List<PermissionGrant> findGrantsByRoleId(long roleId) {
+        return executor.queryList(SQL_GRANTS_OF_ROLE, GRANT_MAPPER, roleId);
+    }
+
     /** 角色行转实体。 */
     private static Role mapRole(ResultSet resultSet) throws SQLException {
         Role role = new Role();
@@ -205,5 +229,11 @@ public final class MysqlRoleDao extends MysqlDaoSupport implements RoleDao {
         permission.setAction(resultSet.getString("action"));
         permission.setCreateTime(resultSet.getObject("create_time", LocalDateTime.class));
         return permission;
+    }
+
+    /** 授权记录行转实体：权限部分复用权限映射，状态从 effect 列读。 */
+    private static PermissionGrant mapGrant(ResultSet resultSet) throws SQLException {
+        return new PermissionGrant(mapPermission(resultSet),
+                "DENY".equalsIgnoreCase(resultSet.getString("effect")));
     }
 }

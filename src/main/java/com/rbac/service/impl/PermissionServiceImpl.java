@@ -4,16 +4,19 @@ import com.rbac.dao.PermissionDao;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.model.Permission;
 import com.rbac.pattern.composite.PermissionComponent;
-import com.rbac.pattern.composite.PermissionGroup;
-import com.rbac.pattern.composite.SinglePermission;
+import com.rbac.pattern.composite.PermissionComponentSafe;
+import com.rbac.pattern.composite.PermissionTreeBuilder;
 import com.rbac.service.PermissionService;
 import com.rbac.service.exception.BusinessException;
 import com.rbac.service.support.Validators;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 权限业务实现。
@@ -130,29 +133,29 @@ public final class PermissionServiceImpl implements PermissionService {
     }
 
     /**
-     * 构建权限树。
+     * 构建权限树（透明式）。
      *
-     * 数据源是 permissionDao.findAll()，父子关系由 resource 列推导：
-     * 每条权限挂到同名的资源组下面，资源组统一挂在 root 下，最终是两层结构。
-     *
-     * 用 LinkedHashMap 收集分组，是为了让树里的资源顺序与库里读出来的顺序一致；
-     * 换成 HashMap 的话每次运行的展示顺序都可能不同，两族比对时会出现“数据一样但输出不一样”的假失败。
+     * 父子关系由 permissions.parent_id 决定，建树的具体算法在 PermissionTreeBuilder 里。
+     * 这里只做一件事：把“数据为空”“父节点不存在”这类状态异常翻译成业务异常，
+     * 让上层看到的仍然是同一套 BusinessException。
      */
     @Override
     public PermissionComponent buildPermissionTree() {
-        PermissionGroup root = new PermissionGroup("root", "系统权限根节点");
-        Map<String, PermissionGroup> groups = new LinkedHashMap<>();
-        for (Permission permission : permissionDao.findAll()) {
-            String resource = permission.getResource();
-            PermissionGroup group = groups.get(resource);
-            if (group == null) {
-                group = new PermissionGroup(resource, resource + " 资源");
-                groups.put(resource, group);
-                root.add(group);
-            }
-            group.add(new SinglePermission(permission.getPermCode(), permission.getPermName()));
+        try {
+            return PermissionTreeBuilder.build(permissionDao.findAll());
+        } catch (IllegalStateException e) {
+            throw new BusinessException(e.getMessage(), e);
         }
-        return root;
+    }
+
+    /** 构建权限树（安全式）。与上面同一份数据、同一个算法，只是节点类型不同。 */
+    @Override
+    public PermissionComponentSafe buildPermissionTreeSafe() {
+        try {
+            return PermissionTreeBuilder.buildSafe(permissionDao.findAll());
+        } catch (IllegalStateException e) {
+            throw new BusinessException(e.getMessage(), e);
+        }
     }
 
     /**
@@ -167,5 +170,49 @@ public final class PermissionServiceImpl implements PermissionService {
             throw new BusinessException("权限树为空，请先调用 buildPermissionTree 构建");
         }
         return root.checkPermission(permCode);
+    }
+
+    /**
+     * 沿路径逐级往下走。
+     *
+     * 第一段必须匹配根节点自己的标识，后面每一段在上一层的子节点里找。
+     * 走不到就说明链路断了，中间某一级被删掉或者根本没有，这时即使终点那条权限还躺在表里，
+     * 它的路径也是无效的。
+     *
+     * 每一段都用 trim 去掉空白，是因为人在写路径时容易带上空格，
+     * 而这类输入错误如果表现为"权限明明在却校验不过"，排查成本很高。
+     */
+    @Override
+    public boolean checkPath(String path, PermissionComponent root) {
+        if (root == null) {
+            throw new BusinessException("权限树为空，请先调用 buildPermissionTree 构建");
+        }
+        if (path == null || path.trim().isEmpty()) {
+            return false;
+        }
+
+        String[] segments = path.split(":");
+        for (int i = 0; i < segments.length; i++) {
+            segments[i] = segments[i].trim();
+        }
+        if (!root.getPathSegment().equals(segments[0])) {
+            return false;
+        }
+
+        PermissionComponent current = root;
+        for (int i = 1; i < segments.length; i++) {
+            PermissionComponent next = null;
+            for (PermissionComponent child : current.getChildren()) {
+                if (child.getPathSegment().equals(segments[i])) {
+                    next = child;
+                    break;
+                }
+            }
+            if (next == null) {
+                return false;
+            }
+            current = next;
+        }
+        return true;
     }
 }

@@ -2,6 +2,7 @@ package com.rbac.service;
 
 import com.rbac.model.Permission;
 import com.rbac.pattern.composite.PermissionComponent;
+import com.rbac.pattern.composite.PermissionComponentSafe;
 
 import java.util.List;
 
@@ -44,13 +45,22 @@ public interface PermissionService {
     List<Permission> findAll();
 
     /**
-     * 构建完整的权限树。
+     * 构建完整的权限树（透明式）。
      *
-     * 容器节点取自 resource 列，叶子节点是每条具体权限，根节点是一个名为 root 的虚拟节点。
+     * 容器节点与叶子节点来自同一张表，父子关系读 parent_id。
      * 每次调用都重新从库里读，不在服务里缓存：权限变更后如果忘了清缓存，
      * 校验结果会与数据库不一致，而这类错误极难排查。
      */
     PermissionComponent buildPermissionTree();
+
+    /**
+     * 构建安全式的权限树，数据与结构与上面那棵完全相同。
+     *
+     * 单独一个方法而不是加个参数，是因为两者的返回类型没有公共父类型：
+     * 透明式和安全式本来就是两套接口，硬用一个方法返回 Object 会丢掉类型信息。
+     * 这个方法只给演示和对比用，业务代码走透明式那一棵。
+     */
+    PermissionComponentSafe buildPermissionTreeSafe();
 
     /**
      * 在给定树上校验某个权限码是否存在。
@@ -59,4 +69,18 @@ public interface PermissionService {
      * 用户维度的判断要用 UserService.getUserPermissionCodes。
      */
     boolean checkPermission(String permCode, PermissionComponent root);
+
+    /**
+     * 校验一条完整权限路径，如 system:user:add。
+     *
+     * 与 checkPermission 的区别在于它要求链路上每一级都在：只判断终点存在的话，
+     * 一个父节点被删掉的孤儿节点仍然会被认作有效，而那条路径实际上是断的。
+     *
+     * 路径从根开始写，段与段之间用冒号。组节点占一段，用它的标识（system、user）；
+     * 叶子节点占一段，用动作名（add）。所以 user:add 这条权限的完整路径是
+     * system:user:add，而不是 system:user:user:add。
+     *
+     * 终点可以是组也可以是叶子：组本身也是可授予的权限，走到那里就算有效。
+     */
+    boolean checkPath(String path, PermissionComponent root);
 }

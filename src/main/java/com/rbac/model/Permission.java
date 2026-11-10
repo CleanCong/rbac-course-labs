@@ -13,6 +13,15 @@ public class Permission {
     /** 主键。未持久化时为 null。 */
     private Long id;
 
+    /**
+     * 父权限主键。null 表示这是根节点。
+     *
+     * 有了这一列，权限才是一棵树而不是一张平铺的表：user 的 parent_id 指向 system，
+     * user:add 的 parent_id 指向 user。组合模式建树时只需按这个字段挂载，
+     * 不需要再从 perm_code 的冒号里猜层级。
+     */
+    private Long parentId;
+
     /** 权限码，形如 user:add。权威值以本列为准，不从 resource/action 临时拼接。 */
     private String permCode;
 
@@ -25,6 +34,15 @@ public class Permission {
     /** 业务动作，如 read / add / assign。取值来自用例，不是 CRUD 映射。 */
     private String action;
 
+    /**
+     * 是否切断父级授权下传。
+     *
+     * 标为 true 的节点不再接收从祖先传来的授权，它自己的子树也一并收不到。
+     * 注意它只影响"继承"这一条路径，不等于"明确禁止"：如果角色直接授予了这个节点本身，
+     * 它照样生效。要表达禁止需要另一套语义，这一列不承担那个职责。
+     */
+    private boolean overrideParent;
+
     /** 创建时间，对应列 create_time。 */
     private LocalDateTime createTime;
 
@@ -32,12 +50,18 @@ public class Permission {
     public Permission() {
     }
 
-    /** 新建权限：三者需同时给出，一致性由调用方保证。 */
+    /** 新建权限：三者需同时给出，一致性由调用方保证。用于没有父节点的根权限。 */
     public Permission(String permCode, String permName, String resource, String action) {
         this.permCode = permCode;
         this.permName = permName;
         this.resource = resource;
         this.action = action;
+    }
+
+    /** 新建带父节点的权限。树上的节点用这个构造，根节点用上面那个。 */
+    public Permission(String permCode, String permName, String resource, String action, Long parentId) {
+        this(permCode, permName, resource, action);
+        this.parentId = parentId;
     }
 
     /** 取主键。 */
@@ -48,6 +72,21 @@ public class Permission {
     /** 设置主键，由 DAO 插入后回填。 */
     public void setId(Long id) {
         this.id = id;
+    }
+
+    /** 取父权限主键，null 表示根节点。 */
+    public Long getParentId() {
+        return parentId;
+    }
+
+    /** 设置父权限主键。改成 null 等于把这个节点提升为根。 */
+    public void setParentId(Long parentId) {
+        this.parentId = parentId;
+    }
+
+    /** 是否为根节点。建树时用它挑出起点，省得到处写 parentId == null。 */
+    public boolean isRoot() {
+        return parentId == null;
     }
 
     /** 取权限码，权限判定对外只认这个值。 */
@@ -90,6 +129,26 @@ public class Permission {
         this.action = action;
     }
 
+    /**
+     * 是否为叶子节点。
+     *
+     * 判据是 action 是否等于 *。组节点没有具体动作，建表时统一填这个占位符，
+     * 所以这一列同时承担了"节点类型"的职责，不需要再加一个 type 字段。
+     */
+    public boolean isLeaf() {
+        return !"*".equals(action);
+    }
+
+    /** 是否切断父级授权下传。 */
+    public boolean isOverrideParent() {
+        return overrideParent;
+    }
+
+    /** 设置是否切断父级授权下传。 */
+    public void setOverrideParent(boolean overrideParent) {
+        this.overrideParent = overrideParent;
+    }
+
     /** 取创建时间。 */
     public LocalDateTime getCreateTime() {
         return createTime;
@@ -109,10 +168,12 @@ public class Permission {
     @Override
     public String toString() {
         return "Permission{id=" + id
+                + ", parentId=" + parentId
                 + ", permCode='" + permCode + '\''
                 + ", permName='" + permName + '\''
                 + ", resource='" + resource + '\''
                 + ", action='" + action + '\''
+                + ", overrideParent=" + overrideParent
                 + ", createTime=" + createTime
                 + '}';
     }

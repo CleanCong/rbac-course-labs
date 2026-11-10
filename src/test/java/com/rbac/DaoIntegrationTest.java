@@ -107,7 +107,15 @@ public final class DaoIntegrationTest {
         List<String> aliceCodes = userDao.findPermissionCodesByUserId(2);
         check("alice 的权限码去重后为 4 个：" + aliceCodes, aliceCodes.size() == 4);
         check("权限码按字典序且含 user:update", aliceCodes.contains("user:update"));
-        check("admin 拥有全部 9 个权限码", userDao.findPermissionCodesByUserId(1).size() == 9);
+        // admin 现在只授了一个 system 组，这一列查的是直接授予，不展开子树，所以是一条。
+        // 展开后的结果由业务层的 getUserPermissionCodes 负责。
+        check("admin 直接授予的码只有 system 一个",
+                userDao.findPermissionCodesByUserId(1).equals(List.of("system")));
+        check("授权记录带回了完整字段与状态",
+                userDao.findPermissionGrants(1).size() == 1
+                        && userDao.findPermissionGrants(1).get(0).getPermission().getParentId() == null
+                        && !userDao.findPermissionGrants(1).get(0).getPermission().isLeaf()
+                        && userDao.findPermissionGrants(1).get(0).isGranted());
         check("无角色的用户返回空列表而非 null", userDao.findPermissionCodesByUserId(9999).isEmpty());
 
         // 3. 插入、更新、删除
@@ -171,21 +179,34 @@ public final class DaoIntegrationTest {
         check("删除后查不到", userDao.findById(newId) == null);
 
         // 6. 角色 DAO
-        // 只挑有区分度的两条：ADMIN 拥有全部九条权限，AUDITOR 只有三条。
+        // 只挑有区分度的两条：ADMIN 授的是 system 这个组，AUDITOR 逐条授了三条叶子。
         // 数字对不上通常意味着 role_permissions 的种子数据或关联条件写错了，
         // 而这种错误在“能用”的层面是看不出来的，只有比对具体数量才会暴露。
         check("按角色名查到 ADMIN", roleDao.findByRoleName("ADMIN").getId() == 1L);
-        check("ADMIN 拥有 9 条权限", roleDao.findPermissionsByRoleId(1).size() == 9);
+        check("ADMIN 直接授予的是 system 组",
+                roleDao.findPermissionsByRoleId(1).size() == 1
+                        && "system".equals(roleDao.findPermissionsByRoleId(1).get(0).getPermCode()));
         check("AUDITOR 拥有 3 条权限", roleDao.findPermissionsByRoleId(3).size() == 3);
 
         // 7. 权限 DAO
         // 这一段把权限的新增、授权、改显示名、删除连起来跑一遍，好处是能验证“未分配”这个状态确实随授权变化，
         // 而不是一条永远返回空列表的查询。最后删掉权限，确认 AUDITOR 的权限数量回到三条，
         // 说明级联删除把 role_permissions 里的关联行一起清掉了。
-        check("user 资源下 4 条权限", permissionDao.findByResource("user").size() == 4);
+        // 加了 parent_id 之后，user 资源下多出一个组节点，所以是 5 条而不是 4 条
+        check("user 资源下 5 条权限（组节点 + 四个叶子）", permissionDao.findByResource("user").size() == 5);
         check("按权限码查到 role:assign",
                 "分配角色权限".equals(permissionDao.findByPermCode("role:assign").getPermName()));
-        check("种子数据里没有未分配权限", permissionDao.findUnassigned().isEmpty());
+        // system 被 ADMIN 授了，所以剩下来未分配的组节点是它下面那三个。
+        // 叶子这里不逐个比：有好几条本来就没分配给任何角色（比如 user:add），
+        // 数量会随种子数据调整而变，盯着它写断言只会让测试变脆。
+        List<Permission> unassigned = permissionDao.findUnassigned();
+        check("未分配的组节点是 user、role、perm 三个",
+                unassigned.stream()
+                        .filter(p -> "*".equals(p.getAction()))
+                        .map(Permission::getPermCode)
+                        .sorted()
+                        .toList()
+                        .equals(List.of("perm", "role", "user")));
 
         Permission extra = new Permission("report:export", "导出报表", "report", "export");
         long permId = permissionDao.insert(extra);

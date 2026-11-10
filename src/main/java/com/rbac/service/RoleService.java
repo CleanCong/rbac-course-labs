@@ -54,8 +54,24 @@ public interface RoleService {
      *
      * 传空列表表示收回全部权限。先清空再逐条插入，整个过程在同一事务里，
      * 中途失败会整体回滚，不会出现“权限被清空了但新的没写上”这种最坏结果。
+     *
+     * 这个重载只表达“授予”，所有条目都写成 GRANT，对应界面上把节点全部勾选的情况。
      */
     void assignPermissionsToRole(Long roleId, List<Long> permissionIds);
+
+    /**
+     * 重新分配角色的权限，同时表达授予和明确拒绝。
+     *
+     * 对应界面上那棵三态的权限树：勾选的进 grantedIds，明确取消的进 deniedIds，
+     * 没碰过的两者都不进（跟随继承）。两个列表里的主键不能重复，
+     * 同一条权限既授予又拒绝本身是矛盾的，会在入口被判为参数错误。
+     *
+     * 整体替换的语义与上面一致：先清空这个角色的全部授权记录，再按两个列表分别写入。
+     *
+     * 拒绝优先于任何来源的授予。如果这个角色拒绝了一条权限，用户即使通过别的角色拿到了它，
+     * 最终结果里也没有——这是有意的，否则多加一个角色就能把禁止绕过去。
+     */
+    void assignPermissionsToRole(Long roleId, List<Long> grantedIds, List<Long> deniedIds);
 
     /** 查角色当前拥有的权限，按主键升序。 */
     List<Permission> getRolePermissions(Long roleId);

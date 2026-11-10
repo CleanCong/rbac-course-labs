@@ -119,14 +119,19 @@ CREATE TABLE roles (
 -- -----------------------------------------------------------------------------
 CREATE TABLE permissions (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '权限主键',
-    perm_code   VARCHAR(100) NOT NULL                COMMENT '权限码，形如 resource:action',
+    parent_id   BIGINT       DEFAULT NULL            COMMENT '父权限主键，NULL 表示根节点',
+    perm_code   VARCHAR(100) NOT NULL                COMMENT '权限码，叶子形如 resource:action，组节点直接用资源名',
     perm_name   VARCHAR(100) NOT NULL                COMMENT '权限显示名',
     resource    VARCHAR(50)  NOT NULL                COMMENT '资源类型',
-    action      VARCHAR(50)  NOT NULL                COMMENT '业务动作',
+    action      VARCHAR(50)  NOT NULL                COMMENT '业务动作，组节点固定填 *',
+    override_parent TINYINT  NOT NULL DEFAULT 0      COMMENT '是否切断父级授权下传，1 表示本节点及子树不接收祖先传来的权限',
     create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_permissions_perm_code (perm_code),
-    UNIQUE KEY uk_permissions_resource_action (resource, action)
+    UNIQUE KEY uk_permissions_resource_action (resource, action),
+    KEY idx_permissions_parent_id (parent_id),
+    CONSTRAINT fk_permissions_parent FOREIGN KEY (parent_id)
+        REFERENCES permissions (id) ON DELETE CASCADE
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci
@@ -173,10 +178,12 @@ CREATE TABLE user_roles (
 -- 因此需要额外索引的是 permission_id（"查某权限被哪些角色拥有"）。
 -- -----------------------------------------------------------------------------
 CREATE TABLE role_permissions (
-    role_id       BIGINT NOT NULL COMMENT '角色主键',
-    permission_id BIGINT NOT NULL COMMENT '权限主键',
+    role_id       BIGINT      NOT NULL COMMENT '角色主键',
+    permission_id BIGINT      NOT NULL COMMENT '权限主键',
+    effect        VARCHAR(10) NOT NULL DEFAULT 'GRANT' COMMENT 'GRANT 授予，DENY 明确拒绝；拒绝优先于任何来源的授予',
     PRIMARY KEY (role_id, permission_id),
     KEY idx_role_permissions_permission_id (permission_id),
+    CONSTRAINT ck_role_permissions_effect CHECK (effect IN ('GRANT', 'DENY')),
     CONSTRAINT fk_role_permissions_role FOREIGN KEY (role_id) REFERENCES roles (id)
         ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT fk_role_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions (id)
@@ -212,17 +219,25 @@ INSERT INTO roles (id, role_name, description, create_time) VALUES
 (2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
 (3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
--- 6.3 权限（9 条，覆盖 3 个资源 x 若干动作）
-INSERT INTO permissions (id, perm_code, perm_name, resource, action, create_time) VALUES
-(1, 'user:read',   '查看用户',     'user', 'read',   '2026-01-01 08:00:00'),
-(2, 'user:add',    '新增用户',     'user', 'add',    '2026-01-01 08:00:00'),
-(3, 'user:update', '修改用户',     'user', 'update', '2026-01-01 08:00:00'),
-(4, 'user:delete', '删除用户',     'user', 'delete', '2026-01-01 08:00:00'),
-(5, 'role:read',   '查看角色',     'role', 'read',   '2026-01-01 08:00:00'),
-(6, 'role:add',    '新增角色',     'role', 'add',    '2026-01-01 08:00:00'),
-(7, 'role:assign', '分配角色权限', 'role', 'assign', '2026-01-01 08:00:00'),
-(8, 'perm:read',   '查看权限',     'perm', 'read',   '2026-01-01 08:00:00'),
-(9, 'perm:assign', '分配用户角色', 'perm', 'assign', '2026-01-01 08:00:00');
+-- 6.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
+-- 组节点的 action 统一填 *，表示“整组”，不需要具体动作；叶子节点的 code 仍然是 resource:action
+-- override_parent 是权限定义层面的标记：标为 1 的节点不参与继承，只能被单独授予。
+-- 种子数据里全部为 0，因为这类标记应该由管理员在定义权限时按需设置，
+-- 把它固化在初始数据里会让“管理员删不了用户”看起来像 bug。
+INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, override_parent, create_time) VALUES
+(1,  NULL, 'system',      '系统管理',     'system', '*',      0, '2026-01-01 08:00:00'),
+(2,  1,    'user',        '用户管理',     'user',   '*',      0, '2026-01-01 08:00:00'),
+(3,  2,    'user:read',   '查看用户',     'user',   'read',   0, '2026-01-01 08:00:00'),
+(4,  2,    'user:add',    '新增用户',     'user',   'add',    0, '2026-01-01 08:00:00'),
+(5,  2,    'user:update', '修改用户',     'user',   'update', 0, '2026-01-01 08:00:00'),
+(6,  2,    'user:delete', '删除用户',     'user',   'delete', 0, '2026-01-01 08:00:00'),
+(7,  1,    'role',        '角色管理',     'role',   '*',      0, '2026-01-01 08:00:00'),
+(8,  7,    'role:read',   '查看角色',     'role',   'read',   0, '2026-01-01 08:00:00'),
+(9,  7,    'role:add',    '新增角色',     'role',   'add',    0, '2026-01-01 08:00:00'),
+(10, 7,    'role:assign', '分配角色权限', 'role',   'assign', 0, '2026-01-01 08:00:00'),
+(11, 1,    'perm',        '权限管理',     'perm',   '*',      0, '2026-01-01 08:00:00'),
+(12, 11,   'perm:read',   '查看权限',     'perm',   'read',   0, '2026-01-01 08:00:00'),
+(13, 11,   'perm:assign', '分配用户角色', 'perm',   'assign', 0, '2026-01-01 08:00:00');
 
 -- 6.4 用户-角色（4 条，注意 alice 拥有两个角色，用于验证多角色场景）
 INSERT INTO user_roles (user_id, role_id) VALUES
@@ -231,16 +246,20 @@ INSERT INTO user_roles (user_id, role_id) VALUES
 (2, 3),
 (3, 3);
 
--- 6.5 角色-权限（ADMIN 全部，OPERATOR 部分，AUDITOR 只读）
-INSERT INTO role_permissions (role_id, permission_id) VALUES
-(1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9),
-(2, 1), (2, 3), (2, 5), (2, 8),
-(3, 1), (3, 5), (3, 8);
+-- 6.5 角色-权限（ADMIN 授一个组，OPERATOR 与 AUDITOR 逐条授叶子）
+-- 这里刻意把两种写法并排放：ADMIN 只写一行，授予 system 组，靠继承拿到整棵子树；
+-- OPERATOR 和 AUDITOR 逐条授叶子，权限范围写得死，加一条新权限不会自动跑进来。
+-- effect 为 GRANT 表示授予，DENY 表示明确拒绝，拒绝优先于任何来源的授予。
+-- 种子数据里没有 DENY：管理员本来就该有全部权限，拒绝的场景在演示和测试里现场构造。
+INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
+(1, 1, 'GRANT'),
+(2, 3, 'GRANT'), (2, 5, 'GRANT'), (2, 8, 'GRANT'), (2, 12, 'GRANT'),
+(3, 3, 'GRANT'), (3, 8, 'GRANT'), (3, 12, 'GRANT');
 
 -- =============================================================================
 -- 7. 自检
 -- =============================================================================
--- 期望结果：5 行表名 / 3 行 / 9 行 / 4 行 / 16 行
+-- 期望结果：5 行表名 / 3 行 / 13 行 / 4 行 / 8 行
 -- SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE();
 -- SELECT COUNT(*) AS users_cnt FROM users;
 -- SELECT COUNT(*) AS perms_cnt FROM permissions;

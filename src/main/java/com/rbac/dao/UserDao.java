@@ -1,5 +1,6 @@
 package com.rbac.dao;
 
+import com.rbac.model.PermissionGrant;
 import com.rbac.model.Role;
 import com.rbac.model.User;
 
@@ -81,4 +82,16 @@ public interface UserDao {
      * 这样上层拿到的是一份干净的结果，不必自己处理重复。
      */
     List<String> findPermissionCodesByUserId(long userId);
+
+    /**
+     * 查询用户的全部授权记录，带授予/拒绝状态和完整权限字段。
+     *
+     * 与上面那个方法的区别有两处：返回的是实体而不是码，因为权限继承要往下展开子树，
+     * 需要知道每条记录是组还是叶子、父节点是谁；返回的还带一个状态，
+     * 因为"明确拒绝"和"没有授予"在权限计算里是两回事。
+     *
+     * 同一权限可能被不同角色分别授予和拒绝，这时会返回两条，由上层按拒绝优先处理。
+     * 禁用的角色不参与：它的授权不该再生效，这一点放在 SQL 里过滤比在上层判更可靠。
+     */
+    List<PermissionGrant> findPermissionGrants(long userId);
 }

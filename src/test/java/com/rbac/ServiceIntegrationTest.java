@@ -330,12 +330,15 @@ public final class ServiceIntegrationTest {
         check("包含三个叶子权限", codes.containsAll(List.of("user:read", "user:add", "role:read")));
         check("继承出父节点 user", codes.contains("user"));
         check("继承出父节点 role", codes.contains("role"));
-        check("总数为 5（3 叶子 + 2 父节点）", codes.size() == 5);
+        // 向上补祖先是一路走到根的，所以 system 也在里面。它代表“系统管理”这一层入口，
+        // 前端渲染菜单时要用；它与向下展开的授权语义不同，这里只验证路径完整。
+        check("一直补到根节点 system", codes.contains("system"));
+        check("总数为 6（3 叶子 + 2 资源组 + 1 根）", codes.size() == 6);
 
         roleService.disableRole(role.getId());
         check("角色禁用后不再贡献权限", userService.getUserPermissionCodes(user.getId()).isEmpty());
         roleService.enableRole(role.getId());
-        check("角色启用后权限恢复", userService.getUserPermissionCodes(user.getId()).size() == 5);
+        check("角色启用后权限恢复", userService.getUserPermissionCodes(user.getId()).size() == 6);
 
         // 再挂一个种子角色，验证多角色之间的权限会去重合并
         Role admin = roleService.findByRoleName("ADMIN");
@@ -365,8 +368,9 @@ public final class ServiceIntegrationTest {
         section("权限树");
 
         PermissionComponent root = permissionService.buildPermissionTree();
-        check("节点总数为 13（1 根 + 3 资源 + 9 权限）", root.collectCodes().size() == 13);
-        check("根节点标识为 root", "root".equals(root.getCode()));
+        check("节点总数为 13（1 根 + 3 资源组 + 9 叶子）", root.collectCodes().size() == 13);
+        // 根节点现在是数据里真实存在的 system，不再是内存里拼出来的虚拟 root
+        check("根节点标识为 system", "system".equals(root.getPermCode()));
         check("能校验到叶子 user:add", permissionService.checkPermission("user:add", root));
         check("能校验到分组 user", permissionService.checkPermission("user", root));
         check("不存在的权限码返回 false", !permissionService.checkPermission("user:drop", root));

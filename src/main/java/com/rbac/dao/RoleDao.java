@@ -1,6 +1,7 @@
 package com.rbac.dao;
 
 import com.rbac.model.Permission;
+import com.rbac.model.PermissionGrant;
 import com.rbac.model.Role;
 
 import java.util.List;
@@ -40,6 +41,14 @@ public interface RoleDao {
     /** 授予权限；重复授权返回 false，不抛异常。理由同 UserDao.assignRole。 */
     boolean assignPermission(long roleId, long permissionId);
 
+    /**
+     * 写一条授权记录，并指定它是授予还是明确拒绝。
+     *
+     * 同一对 (角色, 权限) 已存在时覆盖原有的状态，不抛重复键：
+     * "把这个权限从授予改成拒绝"是一次正当操作，不该让调用方先删再插。
+     */
+    boolean assignPermission(long roleId, long permissionId, boolean denied);
+
     /** 撤销权限，返回是否真的删除了关联行。 */
     boolean revokePermission(long roleId, long permissionId);
 
@@ -54,6 +63,14 @@ public interface RoleDao {
     /** 只改状态，不动角色名与说明。单独一个方法是为了避免为了禁用而先查一遍再整行更新。 */
     boolean updateStatus(long roleId, int status);
 
-    /** 查询角色拥有的全部权限，无数据返回空列表。 */
+    /** 查询角色拥有的全部权限，无数据返回空列表。只返回权限本身，不带授予还是拒绝的状态。 */
     List<Permission> findPermissionsByRoleId(long roleId);
+
+    /**
+     * 查询角色的全部授权记录，带授予/拒绝状态。
+     *
+     * 与上面那个方法的区别在于它能区分"没给"和"明确不给"：
+     * 前者只是没有记录，后者是一条 effect = DENY 的记录，权限计算时要把这一支剔掉。
+     */
+    List<PermissionGrant> findGrantsByRoleId(long roleId);
 }

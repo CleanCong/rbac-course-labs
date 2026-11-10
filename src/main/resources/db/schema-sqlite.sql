@@ -94,14 +94,21 @@ CREATE TABLE roles (
 -- 与表级选项。注释只能以 SQL 注释的形式记录在这里。
 CREATE TABLE permissions (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id   INTEGER DEFAULT NULL,
     perm_code   TEXT    NOT NULL,
     perm_name   TEXT    NOT NULL,
     resource    TEXT    NOT NULL,
     action      TEXT    NOT NULL,
+    override_parent INTEGER NOT NULL DEFAULT 0,
     create_time TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     CONSTRAINT uk_permissions_perm_code UNIQUE (perm_code),
-    CONSTRAINT uk_permissions_resource_action UNIQUE (resource, action)
+    CONSTRAINT uk_permissions_resource_action UNIQUE (resource, action),
+    CONSTRAINT fk_permissions_parent FOREIGN KEY (parent_id)
+        REFERENCES permissions (id) ON DELETE CASCADE
 );
+
+-- 自引用外键列：SQLite 不会像 InnoDB 那样自动补索引，这里显式建，与 MySQL 族保持一致的索引结构
+CREATE INDEX idx_permissions_parent_id ON permissions (parent_id);
 
 -- -----------------------------------------------------------------------------
 -- 5. user_roles 用户-角色关联表
@@ -127,7 +134,9 @@ CREATE INDEX idx_user_roles_role_id ON user_roles (role_id);
 CREATE TABLE role_permissions (
     role_id       INTEGER NOT NULL,
     permission_id INTEGER NOT NULL,
+    effect        TEXT    NOT NULL DEFAULT 'GRANT',
     PRIMARY KEY (role_id, permission_id),
+    CONSTRAINT ck_role_permissions_effect CHECK (effect IN ('GRANT', 'DENY')),
     CONSTRAINT fk_role_permissions_role FOREIGN KEY (role_id) REFERENCES roles (id)
         ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT fk_role_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions (id)
@@ -155,16 +164,22 @@ INSERT INTO roles (id, role_name, description, create_time) VALUES
 (2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
 (3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
-INSERT INTO permissions (id, perm_code, perm_name, resource, action, create_time) VALUES
-(1, 'user:read',   '查看用户',     'user', 'read',   '2026-01-01 08:00:00'),
-(2, 'user:add',    '新增用户',     'user', 'add',    '2026-01-01 08:00:00'),
-(3, 'user:update', '修改用户',     'user', 'update', '2026-01-01 08:00:00'),
-(4, 'user:delete', '删除用户',     'user', 'delete', '2026-01-01 08:00:00'),
-(5, 'role:read',   '查看角色',     'role', 'read',   '2026-01-01 08:00:00'),
-(6, 'role:add',    '新增角色',     'role', 'add',    '2026-01-01 08:00:00'),
-(7, 'role:assign', '分配角色权限', 'role', 'assign', '2026-01-01 08:00:00'),
-(8, 'perm:read',   '查看权限',     'perm', 'read',   '2026-01-01 08:00:00'),
-(9, 'perm:assign', '分配用户角色', 'perm', 'assign', '2026-01-01 08:00:00');
+-- 6.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
+-- 组节点的 action 统一填 *，表示“整组”；叶子节点的 code 仍然是 resource:action
+INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, override_parent, create_time) VALUES
+(1,  NULL, 'system',      '系统管理',     'system', '*',      0, '2026-01-01 08:00:00'),
+(2,  1,    'user',        '用户管理',     'user',   '*',      0, '2026-01-01 08:00:00'),
+(3,  2,    'user:read',   '查看用户',     'user',   'read',   0, '2026-01-01 08:00:00'),
+(4,  2,    'user:add',    '新增用户',     'user',   'add',    0, '2026-01-01 08:00:00'),
+(5,  2,    'user:update', '修改用户',     'user',   'update', 0, '2026-01-01 08:00:00'),
+(6,  2,    'user:delete', '删除用户',     'user',   'delete', 0, '2026-01-01 08:00:00'),
+(7,  1,    'role',        '角色管理',     'role',   '*',      0, '2026-01-01 08:00:00'),
+(8,  7,    'role:read',   '查看角色',     'role',   'read',   0, '2026-01-01 08:00:00'),
+(9,  7,    'role:add',    '新增角色',     'role',   'add',    0, '2026-01-01 08:00:00'),
+(10, 7,    'role:assign', '分配角色权限', 'role',   'assign', 0, '2026-01-01 08:00:00'),
+(11, 1,    'perm',        '权限管理',     'perm',   '*',      0, '2026-01-01 08:00:00'),
+(12, 11,   'perm:read',   '查看权限',     'perm',   'read',   0, '2026-01-01 08:00:00'),
+(13, 11,   'perm:assign', '分配用户角色', 'perm',   'assign', 0, '2026-01-01 08:00:00');
 
 INSERT INTO user_roles (user_id, role_id) VALUES
 (1, 1),
@@ -172,10 +187,13 @@ INSERT INTO user_roles (user_id, role_id) VALUES
 (2, 3),
 (3, 3);
 
-INSERT INTO role_permissions (role_id, permission_id) VALUES
-(1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9),
-(2, 1), (2, 3), (2, 5), (2, 8),
-(3, 1), (3, 5), (3, 8);
+-- 6.5 角色-权限（ADMIN 授一个组，OPERATOR 与 AUDITOR 逐条授叶子）
+-- ADMIN 只写一行，授予 system 组，靠继承拿到整棵子树；
+-- 展开后拿不到 user:delete，因为那一行标了 override_parent = 1。
+INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
+(1, 1, 'GRANT'),
+(2, 3, 'GRANT'), (2, 5, 'GRANT'), (2, 8, 'GRANT'), (2, 12, 'GRANT'),
+(3, 3, 'GRANT'), (3, 8, 'GRANT'), (3, 12, 'GRANT');
 
 -- =============================================================================
 -- 8. 自检
@@ -186,7 +204,7 @@ INSERT INTO role_permissions (role_id, permission_id) VALUES
 -- SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;
 -- SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' ORDER BY name;
 --
--- 数据自检（期望 3 / 3 / 9 / 4 / 16）：
+-- 数据自检（期望 3 / 3 / 13 / 4 / 8）：
 -- SELECT COUNT(*) FROM users;
 -- SELECT COUNT(*) FROM roles;
 -- SELECT COUNT(*) FROM permissions;

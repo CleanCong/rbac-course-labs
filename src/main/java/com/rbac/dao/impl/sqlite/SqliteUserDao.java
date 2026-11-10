@@ -4,6 +4,8 @@ import com.rbac.dao.UserDao;
 import com.rbac.dao.impl.Conditions;
 import com.rbac.dao.impl.RowMapper;
 import com.rbac.exception.DuplicateKeyException;
+import com.rbac.model.Permission;
+import com.rbac.model.PermissionGrant;
 import com.rbac.model.Role;
 import com.rbac.model.RoleStatus;
 import com.rbac.model.User;
@@ -74,9 +76,26 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
             + " JOIN roles r ON r.id = ur.role_id"
             + " WHERE ur.user_id = ? AND r.status = 1 ORDER BY p.perm_code";
 
+    /**
+     * 与上面同一条关联路径，把整行取回来。
+     *
+     * 权限继承要判断每条授予是组还是叶子、父节点是谁、有没有标覆盖，
+     * 这些信息在只有权限码的时候拿不到。
+     */
+    private static final String SQL_PERMISSION_GRANTS = "SELECT DISTINCT p.id, p.parent_id, p.perm_code,"
+            + " p.perm_name, p.resource, p.action, p.override_parent, p.create_time, rp.effect FROM permissions p"
+            + " JOIN role_permissions rp ON rp.permission_id = p.id"
+            + " JOIN user_roles ur ON ur.role_id = rp.role_id"
+            + " JOIN roles r ON r.id = ur.role_id"
+            + " WHERE ur.user_id = ? AND r.status = 1 ORDER BY p.id, rp.effect";
+
     private static final RowMapper<User> USER_MAPPER = SqliteUserDao::mapUser;
     private static final RowMapper<Role> ROLE_MAPPER = SqliteUserDao::mapRole;
     private static final RowMapper<String> CODE_MAPPER = resultSet -> resultSet.getString(1);
+
+    /** 授予记录的行映射。 */
+    private static final RowMapper<Permission> PERMISSION_MAPPER = SqliteUserDao::mapPermission;
+    private static final RowMapper<PermissionGrant> GRANT_MAPPER = SqliteUserDao::mapGrant;
 
     /** 注入本族数据源，DAO 自己不建连接。 */
     public SqliteUserDao(DataSource dataSource) {
@@ -179,6 +198,33 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
     @Override
     public List<String> findPermissionCodesByUserId(long userId) {
         return executor.queryList(SQL_PERMISSION_CODES, CODE_MAPPER, userId);
+    }
+
+    /** 用户的全部授权记录，带状态。 */
+    @Override
+    public List<PermissionGrant> findPermissionGrants(long userId) {
+        return executor.queryList(SQL_PERMISSION_GRANTS, GRANT_MAPPER, userId);
+    }
+
+    /** 授权记录行转实体，时间列交给 readTime。 */
+    private static PermissionGrant mapGrant(ResultSet resultSet) throws SQLException {
+        return new PermissionGrant(mapPermission(resultSet),
+                "DENY".equalsIgnoreCase(resultSet.getString("effect")));
+    }
+
+    /** 授予记录行转实体。时间列交给 readTime，与权限 DAO 的处理保持一致。 */
+    private static Permission mapPermission(ResultSet resultSet) throws SQLException {
+        Permission permission = new Permission();
+        permission.setId(resultSet.getLong("id"));
+        long rawParentId = resultSet.getLong("parent_id");
+        permission.setParentId(resultSet.wasNull() ? null : rawParentId);
+        permission.setPermCode(resultSet.getString("perm_code"));
+        permission.setPermName(resultSet.getString("perm_name"));
+        permission.setResource(resultSet.getString("resource"));
+        permission.setAction(resultSet.getString("action"));
+        permission.setOverrideParent(resultSet.getInt("override_parent") == 1);
+        permission.setCreateTime(readTime(resultSet, "create_time"));
+        return permission;
     }
 
     /**

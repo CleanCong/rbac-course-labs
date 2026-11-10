@@ -5,6 +5,7 @@ import com.rbac.dao.UserDao;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.exception.ForeignKeyViolationException;
 import com.rbac.model.Permission;
+import com.rbac.model.PermissionGrant;
 import com.rbac.model.Role;
 import com.rbac.model.User;
 import com.rbac.model.UserStatus;
@@ -18,7 +19,10 @@ import com.rbac.tx.TransactionTemplate;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -274,13 +278,22 @@ public final class UserServiceImpl implements UserService {
     /**
      * 计算用户最终拥有的权限码。
      *
-     * 第一步拿到的是角色直接授予的权限码（SQL 里已经过滤掉禁用角色并去重）。
-     * 第二步补上父节点：拥有 user:add 就隐含拥有 user 这一层资源，
-     * 手册里把这条规则称作“子节点权限自动包含父节点权限”。
+     * 四步，方向和作用都不同，混在一起会算错。
      *
-     * 父节点是从 resource 列还原的，所以这里要把全部权限读一遍建映射。
-     * 权限表只有几十行，一次全量读比逐个查便宜得多；
-     * 如果将来权限数量上千，应当改成只查涉及到的那些资源。
+     * 一是向下展开授予：角色直接授予的可能是一个组（比如 system），
+     * 按"子节点自动继承父节点权限"的规则，这一组的整棵子树都归他。
+     * 展开时遇到标了 override_parent 的节点就整支剪掉——那是权限定义层面规定的
+     * "这条权限不参与继承，只能单独授予"。
+     *
+     * 二是向下展开拒绝：一条 effect = DENY 的记录同样要连带整支，
+     * 否了一个组等于否掉它下面所有东西。这里不剪 override，因为 override 挡的是授予，不是拒绝。
+     *
+     * 三是做差集：授予集合减去拒绝集合。拒绝优先，只要有一处明确拒绝就不生效，
+     * 哪怕另一个角色授予了同一条权限——否则多加一个角色就能绕过禁止。
+     *
+     * 四是向上补祖先：拿到 user:add 之后把 user、system 也补进去。
+     * 向下传的是授权，向上补的是菜单渲染需要的路径标识，两个方向不对称：
+     * 有 user:add 说明能进用户模块，但有 user 不代表能增删改。
      */
     @Override
     public Set<String> getUserPermissionCodes(Long userId) {
@@ -289,43 +302,90 @@ public final class UserServiceImpl implements UserService {
             throw new UserNotFoundException("用户不存在：" + id);
         }
 
-        List<String> granted = userDao.findPermissionCodesByUserId(id);
-        Set<String> result = new LinkedHashSet<>(granted);
-
-        Map<String, String> parentOf = new HashMap<>();
-        for (Permission permission : permissionService.findAll()) {
-            parentOf.put(permission.getPermCode(), permission.getResource());
+        List<PermissionGrant> grants = userDao.findPermissionGrants(id);
+        if (grants.isEmpty()) {
+            return new LinkedHashSet<>();
         }
-        for (String code : granted) {
-            // 先按权限码的层级逐级向上补，user:add:batch 会补出 user:add 与 user
-            result.addAll(ancestorsOf(code));
-            // 再用权限表里的 resource 补一次。resource 是权威值，万一权限码的命名不规范
-            // （比如码写成 u:add 而归在 user 资源下），光靠字符串切分补不出 user
-            String resource = parentOf.get(code);
-            if (resource != null && !resource.isEmpty()) {
-                result.add(resource);
+
+        Map<Long, Permission> byId = new LinkedHashMap<>();
+        Map<Long, List<Permission>> childrenOf = new HashMap<>();
+        for (Permission permission : permissionService.findAll()) {
+            byId.put(permission.getId(), permission);
+            if (permission.getParentId() != null) {
+                childrenOf.computeIfAbsent(permission.getParentId(), key -> new ArrayList<>())
+                        .add(permission);
             }
         }
-        return result;
+
+        Set<Long> grantedIds = new LinkedHashSet<>();
+        Set<Long> deniedIds = new LinkedHashSet<>();
+        for (PermissionGrant grant : grants) {
+            if (grant.isDenied()) {
+                deniedIds.add(grant.getPermission().getId());
+            } else {
+                grantedIds.add(grant.getPermission().getId());
+            }
+        }
+
+        // 直接授予的 id 单独留一份：override 标记只挡"从祖先继承来的"，挡不住直接授予
+        Set<Long> effective = new LinkedHashSet<>(grantedIds);
+        for (Long grantedId : grantedIds) {
+            Permission permission = byId.get(grantedId);
+            if (permission != null && !permission.isLeaf()) {
+                inherit(grantedId, childrenOf, grantedIds, effective, true);
+            }
+        }
+
+        Set<Long> deniedAll = new LinkedHashSet<>(deniedIds);
+        for (Long deniedId : deniedIds) {
+            Permission permission = byId.get(deniedId);
+            if (permission != null && !permission.isLeaf()) {
+                inherit(deniedId, childrenOf, deniedIds, deniedAll, false);
+            }
+        }
+        effective.removeAll(deniedAll);
+
+        // 向上补祖先。用 parent_id 走而不是切权限码的冒号：
+        // 数据里写明的父子关系才是权威的，命名规范只是约定。
+        for (Long current : new ArrayList<>(effective)) {
+            Permission permission = byId.get(current);
+            Long parentId = permission == null ? null : permission.getParentId();
+            while (parentId != null && effective.add(parentId)) {
+                Permission parent = byId.get(parentId);
+                parentId = parent == null ? null : parent.getParentId();
+            }
+        }
+
+        List<Long> ordered = new ArrayList<>(effective);
+        ordered.sort(Comparator.naturalOrder());
+        Set<String> codes = new LinkedHashSet<>();
+        for (Long permissionId : ordered) {
+            Permission permission = byId.get(permissionId);
+            if (permission != null) {
+                codes.add(permission.getPermCode());
+            }
+        }
+        return codes;
     }
 
     /**
-     * 沿权限码的层级向上收集父节点。
+     * 从一个节点往下收集整棵子树，把结果并进 target。
      *
-     * 权限码用冒号分层：user:add 的父是 user，user:add:batch 的父是 user:add、再往上是 user。
-     * 逐级截断直到没有冒号为止，所以不管将来加多少层都能覆盖，不需要改这段代码。
+     * respectOverride 决定要不要在标了 override 的节点前停下：
+     * 展开授予时停（那条权限不参与继承），展开拒绝时不停（拒绝要连带整支）。
      *
-     * 只截到第一个冒号之前，不会切出空串；也没有把自身放进结果，调用方传进来的已经包含自己了。
+     * 被标记的节点如果本身就在起点集合里，仍然会展开——override 只切断继承，不阻止直接授予。
      */
-    private static Set<String> ancestorsOf(String permCode) {
-        Set<String> ancestors = new LinkedHashSet<>();
-        int index = permCode.lastIndexOf(':');
-        while (index > 0) {
-            String parent = permCode.substring(0, index);
-            ancestors.add(parent);
-            index = parent.lastIndexOf(':');
+    private void inherit(Long parentId, Map<Long, List<Permission>> childrenOf,
+                         Set<Long> directIds, Set<Long> target, boolean respectOverride) {
+        for (Permission child : childrenOf.getOrDefault(parentId, List.of())) {
+            if (respectOverride && child.isOverrideParent() && !directIds.contains(child.getId())) {
+                continue;
+            }
+            if (target.add(child.getId())) {
+                inherit(child.getId(), childrenOf, directIds, target, respectOverride);
+            }
         }
-        return ancestors;
     }
 
     /** 状态变更的共用实现。先查再改，顺带处理幂等。 */

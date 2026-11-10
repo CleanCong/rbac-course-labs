@@ -39,6 +39,15 @@ public interface PermissionDao {
      */
     boolean update(Permission permission);
 
+    /**
+     * 只更新父节点，返回是否命中记录。
+     *
+     * 单独一个方法而不是并进 update：父子关系是树的结构，改名是显示信息，
+     * 两件事混在一起时，一次“只改名字”的调用如果把 parentId 传成 null，
+     * 就会把这个节点连同它的子树从树上摘下来，而且不会有任何报错。
+     */
+    boolean updateParent(long id, Long parentId);
+
     /** 按主键删除，返回是否真的删除了行。已分配给角色的记录随外键级联删除。 */
     boolean deleteById(long id);
 }
