@@ -16,6 +16,9 @@ import java.util.List;
  */
 abstract class AbstractPermission implements PermissionComponent {
 
+    /** 路径回推允许的最大层数。超过它基本可以断定父子关系成环了。 */
+    private static final int MAX_PATH_LENGTH = 64;
+
     /** 父节点。根节点为 null。只在挂载时由父节点写入。 */
     private PermissionComponent parent;
 
@@ -66,6 +69,12 @@ abstract class AbstractPermission implements PermissionComponent {
         AbstractPermission current = this;
         while (current != null) {
             path.add(current.getPermCode());
+            // 环在这里的表现是死循环而不是报错：父子关系一旦成环，往上走永远到不了 null，
+            // 接口会挂在那里不返回。加个上限把它变成异常，至少能看出是哪条权限出了问题。
+            if (path.size() > MAX_PATH_LENGTH) {
+                throw new IllegalStateException("权限路径超过 " + MAX_PATH_LENGTH
+                        + " 层，父子关系可能存在环形结构：" + getPermCode());
+            }
             // parent 为 null 时强转是安全的：null 可以赋给任何引用类型，循环随即结束
             current = (AbstractPermission) current.parent;
         }

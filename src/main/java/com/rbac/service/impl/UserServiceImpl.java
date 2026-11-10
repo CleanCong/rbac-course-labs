@@ -15,19 +15,24 @@ import com.rbac.service.UserService;
 import com.rbac.service.exception.BusinessException;
 import com.rbac.service.exception.RoleNotFoundException;
 import com.rbac.service.exception.UserNotFoundException;
+import com.rbac.service.support.PermissionCache;
 import com.rbac.service.support.Validators;
 import com.rbac.tx.TransactionTemplate;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 用户业务实现。
@@ -47,14 +52,6 @@ public final class UserServiceImpl implements UserService {
      */
     private static final int BCRYPT_ROUNDS = 10;
 
-    /**
-     * 权限继承允许的最大深度。
-     *
-     * 32 层是止损线不是业务限制。递归每深一层就多一帧栈，权限层级异常深或者数据成环时，
-     * 没有这条线会先 StackOverflow，报错信息还指不到出问题的地方。
-     */
-    private static final int MAX_INHERIT_DEPTH = 32;
-
     /** 用户数据访问接口。 */
     private final UserDao userDao;
 
@@ -63,6 +60,20 @@ public final class UserServiceImpl implements UserService {
 
     /** 权限服务，用来取全量权限以还原每个权限码的父节点。 */
     private final PermissionService permissionService;
+
+    /**
+     * 用户权限集合的缓存，key 是用户主键。
+     *
+     * 这个计算比"读一次权限表"贵得多：要跑一次四表关联、把整张权限表读出来建父子索引、
+     * 展开授予、展开拒绝。一个页面渲染几十个按钮就可能算几十遍，缓存收益很明显。
+     *
+     * 代价是一致性：缓存和"权限变更实时生效"天然冲突。这里靠 PermissionCache 的版本号兜住，
+     * 任何写操作都会让整份缓存作废，所以最坏情况只多活一次请求。
+     */
+    private final Map<Long, Set<String>> codesCache = new ConcurrentHashMap<>();
+
+    /** 缓存对应的版本号。 */
+    private volatile long codesVersion = -1;
 
     /** 事务模板，重新分配角色时使用。 */
     private final TransactionTemplate transactionTemplate;
@@ -272,6 +283,7 @@ public final class UserServiceImpl implements UserService {
                 }
             }
         });
+        PermissionCache.invalidate();
     }
 
     /** 查用户的角色。包含被禁用的角色，界面上需要显示它们的存在与状态。 */
@@ -311,9 +323,26 @@ public final class UserServiceImpl implements UserService {
             throw new UserNotFoundException("用户不存在：" + id);
         }
 
+        long version = PermissionCache.version();
+        if (version != codesVersion) {
+            // 版本变了就整份作废再重建。这里不加锁：两个线程同时清空、同时重算，
+            // 结果一样，多算一次比争锁便宜。
+            codesCache.clear();
+            codesVersion = version;
+        }
+        return codesCache.computeIfAbsent(id, this::computePermissionCodes);
+    }
+
+    /**
+     * 真正算权限的地方，被缓存包在外面。
+     *
+     * 返回值包成不可变的：缓存里存的是同一份对象，如果调用方能改它，
+     * 下一个拿到的人看到的就是被改过的内容，这种问题排查起来非常痛苦。
+     */
+    private Set<String> computePermissionCodes(long id) {
         List<PermissionGrant> grants = userDao.findPermissionGrants(id);
         if (grants.isEmpty()) {
-            return new LinkedHashSet<>();
+            return Set.of();
         }
 
         Map<Long, Permission> byId = new LinkedHashMap<>();
@@ -341,7 +370,7 @@ public final class UserServiceImpl implements UserService {
         for (Long grantedId : grantedIds) {
             Permission permission = byId.get(grantedId);
             if (permission != null && !permission.isLeaf()) {
-                inherit(grantedId, childrenOf, grantedIds, effective, true, 0);
+                inherit(grantedId, childrenOf, grantedIds, effective, true);
             }
         }
 
@@ -349,7 +378,7 @@ public final class UserServiceImpl implements UserService {
         for (Long deniedId : deniedIds) {
             Permission permission = byId.get(deniedId);
             if (permission != null && !permission.isLeaf()) {
-                inherit(deniedId, childrenOf, deniedIds, deniedAll, false, 0);
+                inherit(deniedId, childrenOf, deniedIds, deniedAll, false);
             }
         }
         effective.removeAll(deniedAll);
@@ -374,7 +403,7 @@ public final class UserServiceImpl implements UserService {
                 codes.add(permission.getPermCode());
             }
         }
-        return codes;
+        return Collections.unmodifiableSet(codes);
     }
 
     /**
@@ -382,21 +411,25 @@ public final class UserServiceImpl implements UserService {
      *
      * respectOverride 决定要不要在标了 override 的节点前停下：
      * 展开授予时停（那条权限不参与继承），展开拒绝时不停（拒绝要连带整支）。
-     *
      * 被标记的节点如果本身就在起点集合里，仍然会展开——override 只切断继承，不阻止直接授予。
+     *
+     * 用显式栈而不是递归，带来两个好处。一是深度不再受线程栈限制，层级再深也只是多占些堆内存；
+     * 二是环不再会造成死循环——target.add 返回 false 就说明这个节点已经访问过，
+     * 自然不再入栈，不需要额外的深度上限去兜底。
      */
-    private void inherit(Long parentId, Map<Long, List<Permission>> childrenOf,
-                         Set<Long> directIds, Set<Long> target, boolean respectOverride, int depth) {
-        if (depth > MAX_INHERIT_DEPTH) {
-            throw new BusinessException("权限继承层级超过上限 " + MAX_INHERIT_DEPTH
-                    + "，请检查权限树的深度或是否存在环形结构");
-        }
-        for (Permission child : childrenOf.getOrDefault(parentId, List.of())) {
-            if (respectOverride && child.isOverrideParent() && !directIds.contains(child.getId())) {
-                continue;
-            }
-            if (target.add(child.getId())) {
-                inherit(child.getId(), childrenOf, directIds, target, respectOverride, depth + 1);
+    private void inherit(Long rootId, Map<Long, List<Permission>> childrenOf,
+                         Set<Long> directIds, Set<Long> target, boolean respectOverride) {
+        Deque<Long> stack = new ArrayDeque<>();
+        stack.push(rootId);
+        while (!stack.isEmpty()) {
+            Long parentId = stack.pop();
+            for (Permission child : childrenOf.getOrDefault(parentId, List.of())) {
+                if (respectOverride && child.isOverrideParent() && !directIds.contains(child.getId())) {
+                    continue;
+                }
+                if (target.add(child.getId())) {
+                    stack.push(child.getId());
+                }
             }
         }
     }

@@ -18,6 +18,7 @@ import javax.sql.DataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 装配器：把配置、单例、工厂、初始化器接起来，是唯一知道“当前用哪个族”的地方。
@@ -35,6 +36,15 @@ public final class Assembly implements AutoCloseable {
     private final DataSourceManager manager;
     /** 已创建的工厂，按族缓存，避免每次切换都反射新建一个。 */
     private final Map<String, DaoFactory> factories = new LinkedHashMap<>();
+
+    /**
+     * 已装配好的业务服务，按族缓存。
+     *
+     * 这里必须缓存，不能每次调用都 new：服务内部有权限缓存，实例一换缓存就没了，
+     * 而"每次请求新建一个服务"等于让缓存永远命不中。缓存之后同一族的服务是同一个对象，
+     * 缓存才有意义。切族时按族名取，切回来还是原来那个，与连接池按族复用的口径一致。
+     */
+    private final Map<String, Services> servicesByFamily = new ConcurrentHashMap<>();
 
     /** 私有构造：装配顺序固定，外部只能从 bootstrap 进来。 */
     private Assembly(DbConfig config) {
@@ -72,31 +82,55 @@ public final class Assembly implements AutoCloseable {
     /**
      * 当前族上的权限服务。
      *
-     * 每次调用都新建，不做缓存。服务本身不持有状态，状态全在数据库里，
-     * 新建的开销只是几个对象；换来的是切换族之后拿到的服务自动连到新库，
-     * 不需要再写一段“切换时清理业务层缓存”的代码。
+     * 按族缓存，同一个族反复取到的是同一个实例。服务本身不持有业务状态，
+     * 但它持有权限缓存，实例一换缓存就白做了。切族之后按族名取到另一个实例，
+     * 两个族的缓存互不干扰。
      */
     public PermissionService permissionService() {
-        return new PermissionServiceImpl(currentFactory().createPermissionDao());
+        return services().permission;
     }
 
     /** 当前族上的角色服务。它复用同一个权限服务实例，保证分配与查询看到的权限集合一致。 */
     public RoleService roleService() {
-        return roleService(permissionService());
+        return services().role;
     }
 
-    /** 当前族上的用户服务。权限服务由外部传入，便于与角色服务共用同一个实例。 */
+    /** 当前族上的用户服务。同样复用当前族的权限服务实例。 */
     public UserService userService() {
-        PermissionService permissionService = permissionService();
-        DaoFactory factory = currentFactory();
-        return new UserServiceImpl(factory.createUserDao(), factory.createRoleDao(),
-                permissionService, new TransactionTemplate(manager.getDataSource()));
+        return services().user;
     }
 
-    /** 用同一个权限服务组装角色服务，避免两个服务各自持有一份权限视图。 */
-    private RoleService roleService(PermissionService permissionService) {
-        return new RoleServiceImpl(currentFactory().createRoleDao(), permissionService,
-                new TransactionTemplate(manager.getDataSource()));
+    /**
+     * 取当前族的一套服务，没有就装配一套。
+     *
+     * 三个服务共享同一个 PermissionService，否则角色服务分配完权限、用户服务还拿着一份旧视图，
+     * 缓存失效的版本号虽然能兜住，但同一个进程里出现两个权限视图本身就是隐患。
+     */
+    private Services services() {
+        String family = manager.getCurrentFamily();
+        return servicesByFamily.computeIfAbsent(family, key -> {
+            DaoFactory factory = currentFactory();
+            PermissionService permission = new PermissionServiceImpl(factory.createPermissionDao());
+            RoleService role = new RoleServiceImpl(factory.createRoleDao(), permission,
+                    new TransactionTemplate(manager.getDataSource()));
+            UserService user = new UserServiceImpl(factory.createUserDao(), factory.createRoleDao(),
+                    permission, new TransactionTemplate(manager.getDataSource()));
+            return new Services(permission, role, user);
+        });
+    }
+
+    /** 一个族上装配好的三个服务，只是用来打包，没有别的行为。 */
+    private static final class Services {
+
+        private final PermissionService permission;
+        private final RoleService role;
+        private final UserService user;
+
+        private Services(PermissionService permission, RoleService role, UserService user) {
+            this.permission = permission;
+            this.role = role;
+            this.user = user;
+        }
     }
 
     /**

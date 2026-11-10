@@ -15,6 +15,9 @@ import java.util.List;
  */
 abstract class AbstractPermissionSafe implements PermissionComponentSafe {
 
+    /** 路径回推允许的最大层数。与透明式那边同一个道理。 */
+    private static final int MAX_PATH_LENGTH = 64;
+
     /** 父节点。根节点为 null。只在挂载时由父节点写入。 */
     private PermissionComponentSafe parent;
 
@@ -54,6 +57,11 @@ abstract class AbstractPermissionSafe implements PermissionComponentSafe {
         AbstractPermissionSafe current = this;
         while (current != null) {
             path.add(current.getPermCode());
+            // 环会在这里变成死循环，加个上限把它变成异常
+            if (path.size() > MAX_PATH_LENGTH) {
+                throw new IllegalStateException("权限路径超过 " + MAX_PATH_LENGTH
+                        + " 层，父子关系可能存在环形结构：" + getPermCode());
+            }
             current = (AbstractPermissionSafe) current.parent;
         }
         Collections.reverse(path);

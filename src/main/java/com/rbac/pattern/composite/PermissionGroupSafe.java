@@ -1,6 +1,8 @@
 package com.rbac.pattern.composite;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 
@@ -98,12 +100,15 @@ public final class PermissionGroupSafe extends AbstractPermissionSafe {
         if (permCode == null) {
             return false;
         }
-        if (this.permCode.equals(permCode)) {
-            return true;
-        }
-        for (PermissionComponentSafe child : children) {
-            if (child.checkPermission(permCode)) {
+        Deque<PermissionComponentSafe> stack = new ArrayDeque<>();
+        stack.push(this);
+        while (!stack.isEmpty()) {
+            PermissionComponentSafe node = stack.pop();
+            if (permCode.equals(node.getPermCode())) {
                 return true;
+            }
+            for (PermissionComponentSafe child : node.getChildren()) {
+                stack.push(child);
             }
         }
         return false;
@@ -113,9 +118,15 @@ public final class PermissionGroupSafe extends AbstractPermissionSafe {
     @Override
     public List<String> collectCodes() {
         List<String> codes = new ArrayList<>();
-        codes.add(permCode);
-        for (PermissionComponentSafe child : children) {
-            codes.addAll(child.collectCodes());
+        Deque<PermissionComponentSafe> stack = new ArrayDeque<>();
+        stack.push(this);
+        while (!stack.isEmpty()) {
+            PermissionComponentSafe node = stack.pop();
+            codes.add(node.getPermCode());
+            List<PermissionComponentSafe> nodeChildren = node.getChildren();
+            for (int i = nodeChildren.size() - 1; i >= 0; i--) {
+                stack.push(nodeChildren.get(i));
+            }
         }
         return codes;
     }

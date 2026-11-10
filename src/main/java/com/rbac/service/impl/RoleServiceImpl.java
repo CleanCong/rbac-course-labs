@@ -11,6 +11,7 @@ import com.rbac.service.RoleService;
 import com.rbac.service.exception.BusinessException;
 import com.rbac.service.exception.PermissionDeniedException;
 import com.rbac.service.exception.RoleNotFoundException;
+import com.rbac.service.support.PermissionCache;
 import com.rbac.service.support.Validators;
 import com.rbac.tx.TransactionTemplate;
 
@@ -121,6 +122,8 @@ public final class RoleServiceImpl implements RoleService {
             throw new RoleNotFoundException("角色不存在：" + id);
         }
         roleDao.deleteById(id);
+        // 角色没了，它身上的授权和用户绑定都随外键级联消失，用户算出来的权限会变
+        PermissionCache.invalidate();
     }
 
     /** 按主键查，找不到抛 RoleNotFoundException。 */
@@ -244,6 +247,8 @@ public final class RoleServiceImpl implements RoleService {
                 }
             }
         });
+        // 授权变了，所有算过这个角色相关权限的缓存都要作废
+        PermissionCache.invalidate();
     }
 
     /** 查角色拥有的权限，角色不存在时抛异常而不是返回空列表，避免把“查无此角色”误当成“没有任何权限”。 */
@@ -267,5 +272,7 @@ public final class RoleServiceImpl implements RoleService {
             return;
         }
         roleDao.updateStatus(id, target.getCode());
+        // 禁用的角色不再贡献权限，这也是会改变用户权限集合的写操作
+        PermissionCache.invalidate();
     }
 }

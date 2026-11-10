@@ -1,6 +1,8 @@
 package com.rbac.pattern.composite;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 
@@ -103,34 +105,52 @@ public final class PermissionGroup extends AbstractPermission {
     }
 
     /**
-     * 先比自己的标识，再逐个问子节点。
+     * 在自己的子树里找这个权限码。
+     *
+     * 用显式栈而不是递归：深度只受堆内存限制，不会因为权限树过深把线程栈撑爆。
+     * 栈里存的是节点引用，叶子节点的 getChildren 返回空列表，所以不需要区分类型。
      *
      * 先比自己是必要的：组本身也是一个权限节点（拥有 user 组即拥有 user 这个父权限）。
-     * 如果只往下递归，checkPermission("user") 就会返回 false。
+     * 如果只往下走，checkPermission("user") 就会返回 false。
      */
     @Override
     public boolean checkPermission(String permCode) {
         if (permCode == null) {
             return false;
         }
-        if (this.permCode.equals(permCode)) {
-            return true;
-        }
-        for (PermissionComponent child : children) {
-            if (child.checkPermission(permCode)) {
+        Deque<PermissionComponent> stack = new ArrayDeque<>();
+        stack.push(this);
+        while (!stack.isEmpty()) {
+            PermissionComponent node = stack.pop();
+            if (permCode.equals(node.getPermCode())) {
                 return true;
+            }
+            for (PermissionComponent child : node.getChildren()) {
+                stack.push(child);
             }
         }
         return false;
     }
 
-    /** 收集自己与整棵子树的权限码。顺序是“父在前、子在后”，便于输出时看出层级。 */
+    /**
+     * 收集自己与整棵子树的权限码，顺序是“父在前、子在后”。
+     *
+     * 迭代版要保持这个顺序，压栈时得把子节点逆序放进去——栈是后进先出，
+     * 正序压进去出来就反了。这一点是从递归改成迭代时最容易漏的地方，
+     * 漏了不会报错，只是输出顺序变了，两族比对时才会发现对不上。
+     */
     @Override
     public List<String> collectCodes() {
         List<String> codes = new ArrayList<>();
-        codes.add(permCode);
-        for (PermissionComponent child : children) {
-            codes.addAll(child.collectCodes());
+        Deque<PermissionComponent> stack = new ArrayDeque<>();
+        stack.push(this);
+        while (!stack.isEmpty()) {
+            PermissionComponent node = stack.pop();
+            codes.add(node.getPermCode());
+            List<PermissionComponent> nodeChildren = node.getChildren();
+            for (int i = nodeChildren.size() - 1; i >= 0; i--) {
+                stack.push(nodeChildren.get(i));
+            }
         }
         return codes;
     }

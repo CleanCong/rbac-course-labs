@@ -8,6 +8,7 @@ import com.rbac.pattern.composite.PermissionComponentSafe;
 import com.rbac.pattern.composite.PermissionTreeBuilder;
 import com.rbac.service.PermissionService;
 import com.rbac.service.exception.BusinessException;
+import com.rbac.service.support.PermissionCache;
 import com.rbac.service.support.Validators;
 
 import java.time.LocalDateTime;
@@ -42,6 +43,20 @@ public final class PermissionServiceImpl implements PermissionService {
 
     /** 权限数据访问接口，由构造器注入。 */
     private final PermissionDao permissionDao;
+
+    /**
+     * 全量权限的缓存。
+     *
+     * 权限表是典型的读多写少：建树、算权限、校验路径都要把它整份读出来，
+     * 而它一个月也改不了几次。缓存一份能省掉大量重复查询。
+     *
+     * 用 volatile 而不是加锁：两个线程同时发现版本过期、各读一遍库，结果是一样的，
+     * 多读一次不影响正确性，比争锁便宜。
+     */
+    private volatile List<Permission> cachedAll = List.of();
+
+    /** 缓存对应的版本号，和 PermissionCache.version() 比对决定要不要重建。 */
+    private volatile long cachedVersion = -1;
 
     /** 注入 DAO 接口而不是工厂：工厂能造的另外两个 DAO 这个类用不到，拿到手只会让人误以为它们有关。 */
     public PermissionServiceImpl(PermissionDao permissionDao) {
@@ -108,6 +123,7 @@ public final class PermissionServiceImpl implements PermissionService {
             // 并发下另一个请求刚插进同一个码，先查后插挡不住，这里兜住唯一约束
             throw new BusinessException("权限码已存在：" + code, e);
         }
+        PermissionCache.invalidate();
         return permission;
     }
 
@@ -125,6 +141,7 @@ public final class PermissionServiceImpl implements PermissionService {
         Validators.requireMaxLength(name, 50, "权限名称");
         permission.setPermName(name);
         permissionDao.update(permission);
+        PermissionCache.invalidate();
         return permissionDao.findById(id);
     }
 
@@ -147,6 +164,7 @@ public final class PermissionServiceImpl implements PermissionService {
             }
         }
         permissionDao.deleteById(id);
+        PermissionCache.invalidate();
     }
 
     /** 按主键查，找不到按业务异常处理，与用户、角色两个服务的口径一致。 */
@@ -170,7 +188,12 @@ public final class PermissionServiceImpl implements PermissionService {
     /** 查询全部权限，按主键升序。 */
     @Override
     public List<Permission> findAll() {
-        return permissionDao.findAll();
+        long version = PermissionCache.version();
+        if (version != cachedVersion) {
+            cachedAll = List.copyOf(permissionDao.findAll());
+            cachedVersion = version;
+        }
+        return cachedAll;
     }
 
     /**
@@ -290,6 +313,7 @@ public final class PermissionServiceImpl implements PermissionService {
         if (!permissionDao.updateParent(id, newParentId)) {
             throw new BusinessException("移动失败，权限可能已被删除：" + id);
         }
+        PermissionCache.invalidate();
         return permissionDao.findById(id);
     }
 
