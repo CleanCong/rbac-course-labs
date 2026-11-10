@@ -6,7 +6,6 @@ import com.rbac.model.Permission;
 import com.rbac.model.Role;
 import com.rbac.model.User;
 import com.rbac.pattern.composite.PermissionComponent;
-import com.rbac.pattern.composite.PermissionGroup;
 import com.rbac.service.PermissionService;
 import com.rbac.service.RoleService;
 import com.rbac.service.UserService;
@@ -439,20 +438,25 @@ public final class BusinessClient {
         return names;
     }
 
-    /** 把树画成一行，形如 root[user(4), role(3), perm(2)]。 */
+    /**
+     * 把树画成一行，形如 root[user(4), role(3), perm(2)]。
+     *
+     * 这里一行类型判断都没有，靠的是组合模式的一致性：叶子的 getChildren 返回空列表，
+     * 所以"有没有孩子"直接问就行，不需要先判断手里是叶子还是组。
+     * 如果改成 instanceof，这段代码在叶子节点上就会多出一个永远走不到的分支。
+     */
     private static String describeTree(PermissionComponent root) {
         StringBuilder text = new StringBuilder(root.getPermCode()).append('[');
-        List<PermissionComponent> children = root instanceof PermissionGroup
-                ? ((PermissionGroup) root).getChildren()
-                : List.of();
+        List<PermissionComponent> children = root.getChildren();
         for (int i = 0; i < children.size(); i++) {
             PermissionComponent child = children.get(i);
             if (i > 0) {
                 text.append(", ");
             }
             text.append(child.getPermCode());
-            if (child instanceof PermissionGroup) {
-                text.append('(').append(((PermissionGroup) child).getChildren().size()).append(')');
+            int grandChildren = child.getChildren().size();
+            if (grandChildren > 0) {
+                text.append('(').append(grandChildren).append(')');
             }
         }
         return text.append(']').toString();

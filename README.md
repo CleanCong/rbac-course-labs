@@ -78,12 +78,16 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | 程序 | 覆盖内容 | 结果 |
 | --- | --- | --- |
 | SingletonPoolTest | 延迟加载、并发取实例唯一、借还计数、借用超时、切换失败不移动指针、反射与序列化防护、关闭清理 | 25 项通过 |
-| DaoIntegrationTest（sqlite） | 三个 DAO 的增删改查、关联查询、五类错误翻译 | 50 项通过 |
-| DaoIntegrationTest（mysql） | 同上，除两项依赖 ignore_check_constraints 的用例 | 48 项通过 |
+| DaoIntegrationTest（sqlite） | 三个 DAO 的增删改查、关联查询、五类错误翻译 | 51 项通过 |
+| DaoIntegrationTest（mysql） | 同上，除两项依赖 ignore_check_constraints 的用例 | 49 项通过 |
 | DemoMain | 同一段业务代码在两族上运行并逐项比对 | 13 项观测值一致 |
-| ServiceIntegrationTest（sqlite） | 注册登录、状态管理、角色 CRUD、两类分配、权限计算与继承、权限树、分页、事务回滚、异常分类 | 98 项通过 |
-| ServiceIntegrationTest（mysql） | 同上 | 98 项通过 |
+| ServiceIntegrationTest（sqlite） | 注册登录、状态管理、角色 CRUD、两类分配、权限计算与继承、权限树、分页、事务回滚、异常分类 | 99 项通过 |
+| ServiceIntegrationTest（mysql） | 同上 | 99 项通过 |
 | BusinessClient | 成功路径、失败路径、事务回滚三段演示 | 三段全通过 |
+| CompositeClient | 透明式与安全式的客户端写法对比 | 13 项通过 |
+| CompositePatternTest | 递归校验、叶子异常、路径回推、两套接口差异 | 36 项通过 |
+| InheritanceTest（两族） | 整树展开、向上补祖先、拒绝优先、路径验证 | 43 项通过 |
+| DynamicTreeTest（两族） | 增删节点、移动与环检测、用户维度路径校验 | 34 项通过 |
 
 ## 实验路线
 

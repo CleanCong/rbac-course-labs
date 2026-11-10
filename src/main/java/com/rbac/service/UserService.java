@@ -73,4 +73,15 @@ public interface UserService {
      * 结果里包含权限继承带来的父节点标识，例如拥有 user:add 时也会得到 user。
      */
     Set<String> getUserPermissionCodes(Long userId);
+
+    /**
+     * 判断用户是否具有某条权限路径，如 system:user:add。
+     *
+     * 这是"路径验证"和"用户权限"两件事的合取：路径本身要在权限树里成立，
+     * 用户也确实拥有终点那一条。两个条件缺一不可，只查其中一个都会给出错误答案。
+     *
+     * 继承和覆盖会自动生效，因为用户权限集合本身就是按这两条规则算出来的：
+     * 授予了 system 组的用户，路径能走到叶子；被明确拒绝的那一条不在集合里。
+     */
+    boolean hasPermission(Long userId, String path);
 }

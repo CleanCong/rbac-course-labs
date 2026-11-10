@@ -9,6 +9,7 @@ import com.rbac.model.PermissionGrant;
 import com.rbac.model.Role;
 import com.rbac.model.User;
 import com.rbac.model.UserStatus;
+import com.rbac.pattern.composite.PermissionComponent;
 import com.rbac.service.PermissionService;
 import com.rbac.service.UserService;
 import com.rbac.service.exception.BusinessException;
@@ -45,6 +46,14 @@ public final class UserServiceImpl implements UserService {
      * 10 是 jbcrypt 的默认值，单次约几十毫秒。
      */
     private static final int BCRYPT_ROUNDS = 10;
+
+    /**
+     * 权限继承允许的最大深度。
+     *
+     * 32 层是止损线不是业务限制。递归每深一层就多一帧栈，权限层级异常深或者数据成环时，
+     * 没有这条线会先 StackOverflow，报错信息还指不到出问题的地方。
+     */
+    private static final int MAX_INHERIT_DEPTH = 32;
 
     /** 用户数据访问接口。 */
     private final UserDao userDao;
@@ -332,7 +341,7 @@ public final class UserServiceImpl implements UserService {
         for (Long grantedId : grantedIds) {
             Permission permission = byId.get(grantedId);
             if (permission != null && !permission.isLeaf()) {
-                inherit(grantedId, childrenOf, grantedIds, effective, true);
+                inherit(grantedId, childrenOf, grantedIds, effective, true, 0);
             }
         }
 
@@ -340,7 +349,7 @@ public final class UserServiceImpl implements UserService {
         for (Long deniedId : deniedIds) {
             Permission permission = byId.get(deniedId);
             if (permission != null && !permission.isLeaf()) {
-                inherit(deniedId, childrenOf, deniedIds, deniedAll, false);
+                inherit(deniedId, childrenOf, deniedIds, deniedAll, false, 0);
             }
         }
         effective.removeAll(deniedAll);
@@ -377,15 +386,41 @@ public final class UserServiceImpl implements UserService {
      * 被标记的节点如果本身就在起点集合里，仍然会展开——override 只切断继承，不阻止直接授予。
      */
     private void inherit(Long parentId, Map<Long, List<Permission>> childrenOf,
-                         Set<Long> directIds, Set<Long> target, boolean respectOverride) {
+                         Set<Long> directIds, Set<Long> target, boolean respectOverride, int depth) {
+        if (depth > MAX_INHERIT_DEPTH) {
+            throw new BusinessException("权限继承层级超过上限 " + MAX_INHERIT_DEPTH
+                    + "，请检查权限树的深度或是否存在环形结构");
+        }
         for (Permission child : childrenOf.getOrDefault(parentId, List.of())) {
             if (respectOverride && child.isOverrideParent() && !directIds.contains(child.getId())) {
                 continue;
             }
             if (target.add(child.getId())) {
-                inherit(child.getId(), childrenOf, directIds, target, respectOverride);
+                inherit(child.getId(), childrenOf, directIds, target, respectOverride, depth + 1);
             }
         }
+    }
+
+    /**
+     * 判断用户是否具有某条权限路径。
+     *
+     * 两个条件同时成立才算：路径在权限树里走得通，用户的权限集合里有终点那一条。
+     * 前者查的是结构完整性，后者查的是授权，缺一个都会给出错误答案：
+     * 只看结构，任何人对任何存在的路径都返回 true；只看集合，一个被删掉的父节点下的孤儿权限也会通过。
+     */
+    @Override
+    public boolean hasPermission(Long userId, String path) {
+        long id = Validators.requireId(userId, "用户主键");
+        if (userDao.findById(id) == null) {
+            throw new UserNotFoundException("用户不存在：" + id);
+        }
+
+        PermissionComponent root = permissionService.buildPermissionTree();
+        PermissionComponent node = permissionService.findByPath(path, root);
+        if (node == null) {
+            return false;
+        }
+        return getUserPermissionCodes(id).contains(node.getPermCode());
     }
 
     /** 状态变更的共用实现。先查再改，顺带处理幂等。 */

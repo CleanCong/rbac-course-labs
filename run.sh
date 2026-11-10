@@ -7,8 +7,9 @@
 #  ./run.sh all                实验一演示，跑全部族并比对
 #  ./run.sh service            实验三业务层演示，按当前族
 #  ./run.sh service sqlite     实验三业务层演示，强制 SQLite
+#  ./run.sh composite          实验二组合模式客户端对比，不需要数据库
 #
-#  只有 demo 和 service 会被当成程序名，其他参数一律当族名，
+#  只有 demo、service、composite 会被当成程序名，其他参数一律当族名，
 #  所以旧写法 ./run.sh sqlite 仍然有效。
 #
 #  需要 JDK 17 及以上。有 Maven 就用 Maven 构建，
@@ -26,7 +27,7 @@ PROG="$1"
 FAMILY="$2"
 
 case "$PROG" in
-    demo|service)
+    demo|service|composite)
         ;;
     *)
         # 第一个参数不是程序名，按旧用法当成族名
@@ -61,7 +62,11 @@ else
     exit 1
 fi
 
-if [ "$PROG" = "service" ]; then
+if [ "$PROG" = "composite" ]; then
+    echo "[2/2] 运行组合模式客户端对比（不需要数据库）..."
+    java -cp "$CP" com.rbac.demo.CompositeClient
+    CODE=$?
+elif [ "$PROG" = "service" ]; then
     if [ -z "$FAMILY" ]; then
         echo "[2/2] 运行实验三业务层演示，按 db.properties 的 db.current ..."
         java -cp "$CP" com.rbac.demo.BusinessClient
@@ -88,5 +93,6 @@ else
     echo "[失败] 退出码 $CODE，请查看上面的输出"
     echo "       如果某个数据库连不上，可以试：./run.sh sqlite"
     echo "       跑实验三的业务层演示：./run.sh service sqlite"
+    echo "       跑组合模式客户端对比：./run.sh composite"
 fi
 exit "$CODE"

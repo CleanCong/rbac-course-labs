@@ -83,4 +83,23 @@ public interface PermissionService {
      * 终点可以是组也可以是叶子：组本身也是可授予的权限，走到那里就算有效。
      */
     boolean checkPath(String path, PermissionComponent root);
+
+    /**
+     * 沿路径走一遍，返回终点节点；走不到返回 null。
+     *
+     * checkPath 只回答"通不通"，这个方法回答"走到哪"。判断某个用户有没有某条路径的权限时，
+     * 需要先拿到终点节点，才知道该比对哪个权限码。
+     */
+    PermissionComponent findByPath(String path, PermissionComponent root);
+
+    /**
+     * 把权限节点移到另一个父节点下面。newParentId 传 null 表示提升为根节点。
+     *
+     * 移动前检查三件事：节点存在、目标父节点存在且是组、目标不是自己的子孙。
+     * 第三条是环检测——父子关系一旦成环，路径回推永远走不到头，会直接把线程挂死。
+     *
+     * 移动只改结构，不改权限码。权限码是业务标识，被角色授权和代码引用，它该稳定；
+     * 路径是结构信息，结构变了路径跟着变就好。
+     */
+    Permission movePermission(Long permissionId, Long newParentId);
 }
