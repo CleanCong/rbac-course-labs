@@ -15,6 +15,7 @@ import com.rbac.model.Permission;
 import com.rbac.model.Role;
 import com.rbac.model.User;
 import com.rbac.pattern.composite.PermissionComponent;
+import com.rbac.pattern.observer.BusinessEventSubject;
 import com.rbac.service.PermissionService;
 import com.rbac.service.RoleService;
 import com.rbac.service.UserService;
@@ -115,8 +116,10 @@ public final class ServiceIntegrationTest {
 
         PermissionService permissionService = new PermissionServiceImpl(permissionDao);
         TransactionTemplate template = new TransactionTemplate(manager.getDataSource());
-        RoleService roleService = new RoleServiceImpl(roleDao, permissionService, template);
-        UserService userService = new UserServiceImpl(userDao, roleDao, permissionService, template);
+        // 这一组测试不关心事件，传一个没有监听器的主题即可；事件照常发，没人接收
+        BusinessEventSubject subject = new BusinessEventSubject();
+        RoleService roleService = new RoleServiceImpl(roleDao, permissionService, template, subject);
+        UserService userService = new UserServiceImpl(userDao, roleDao, permissionService, template, subject);
 
         System.out.println("=== 业务层集成测试（" + family + "）===");
         User user = registerAndLogin(userService);

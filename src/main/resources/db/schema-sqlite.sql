@@ -32,6 +32,7 @@ PRAGMA foreign_keys = ON;
 -- -----------------------------------------------------------------------------
 -- 1. 清理（顺序与建表顺序相反，先关联表后主表）
 -- -----------------------------------------------------------------------------
+DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS role_permissions;
 DROP TABLE IF EXISTS user_roles;
 DROP TABLE IF EXISTS permissions;
@@ -146,8 +147,28 @@ CREATE TABLE role_permissions (
 -- 主键前缀是 role_id，"按权限反查角色"用不上它，补索引。
 CREATE INDEX idx_role_permissions_permission_id ON role_permissions (permission_id);
 
+-- -----------------------------------------------------------------------------
+-- 7. audit_log 审计日志表（实验四新增）
+-- -----------------------------------------------------------------------------
+-- 只追加、不修改，业务表删行不带走历史，所以 operator_id 不建外键。
+-- 时间列存 TEXT，格式仍是 yyyy-MM-dd HH:mm:ss，由应用层生成。
+-- SQLite 的 AUTOINCREMENT 保证 id 单调递增且不复用，重放时可以按 id 排序。
+-- -----------------------------------------------------------------------------
+CREATE TABLE audit_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type    TEXT    NOT NULL,
+    event_time    TEXT    NOT NULL,
+    operator_id   INTEGER NULL,
+    operator_name TEXT    NULL,
+    details       TEXT    NULL
+);
+
+-- 审计页按时间倒序翻页、按类型筛选，两个索引各管一种查询。
+CREATE INDEX idx_audit_log_event_time ON audit_log (event_time);
+CREATE INDEX idx_audit_log_event_type ON audit_log (event_type);
+
 -- =============================================================================
--- 7. 种子数据
+-- 8. 种子数据
 -- =============================================================================
 -- 与 MySQL 族逐行一致：主键显式指定、create_time 使用固定值。
 -- 目的：使"切换到 SQLite 后查询结果与 MySQL 完全一致"这一断言可以被严格验证。
@@ -155,16 +176,16 @@ CREATE INDEX idx_role_permissions_permission_id ON role_permissions (permission_
 -- =============================================================================
 
 INSERT INTO users (id, username, password_hash, email, status, create_time) VALUES
-(1, 'admin', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'admin@example.com', 1, '2026-01-01 08:00:00'),
-(2, 'alice', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'alice@example.com', 1, '2026-01-01 08:10:00'),
-(3, 'bob',   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'bob@example.com',   0, '2026-01-01 08:20:00');
+(1, 'admin', '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'admin@example.com', 1, '2026-01-01 08:00:00'),
+(2, 'alice', '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'alice@example.com', 1, '2026-01-01 08:10:00'),
+(3, 'bob',   '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'bob@example.com',   0, '2026-01-01 08:20:00');
 
 INSERT INTO roles (id, role_name, description, create_time) VALUES
 (1, 'ADMIN',    '系统管理员，拥有全部权限', '2026-01-01 08:00:00'),
 (2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
 (3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
--- 6.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
+-- 8.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
 -- 组节点的 action 统一填 *，表示“整组”；叶子节点的 code 仍然是 resource:action
 INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, override_parent, create_time) VALUES
 (1,  NULL, 'system',      '系统管理',     'system', '*',      0, '2026-01-01 08:00:00'),
@@ -187,7 +208,7 @@ INSERT INTO user_roles (user_id, role_id) VALUES
 (2, 3),
 (3, 3);
 
--- 6.5 角色-权限（ADMIN 授一个组，OPERATOR 与 AUDITOR 逐条授叶子）
+-- 8.5 角色-权限（ADMIN 授一个组，OPERATOR 与 AUDITOR 逐条授叶子）
 -- ADMIN 只写一行，授予 system 组，靠继承拿到整棵子树；
 -- 展开后拿不到 user:delete，因为那一行标了 override_parent = 1。
 INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
@@ -196,7 +217,7 @@ INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
 (3, 3, 'GRANT'), (3, 8, 'GRANT'), (3, 12, 'GRANT');
 
 -- =============================================================================
--- 8. 自检
+-- 9. 自检
 -- =============================================================================
 -- 结构自检（注意：结果里会出现 sqlite_sequence 与 sqlite_autoindex_*，
 -- 它们分别是 AUTOINCREMENT 序列表和约束自动生成的索引，
@@ -204,12 +225,13 @@ INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
 -- SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;
 -- SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' ORDER BY name;
 --
--- 数据自检（期望 3 / 3 / 13 / 4 / 8）：
+-- 数据自检（期望 3 / 3 / 13 / 4 / 8 / 0）：
 -- SELECT COUNT(*) FROM users;
 -- SELECT COUNT(*) FROM roles;
 -- SELECT COUNT(*) FROM permissions;
 -- SELECT COUNT(*) FROM user_roles;
 -- SELECT COUNT(*) FROM role_permissions;
+-- SELECT COUNT(*) FROM audit_log;
 --
 -- 外键生效验证（必须报 "FOREIGN KEY constraint failed"，
 -- 若插入成功，说明 PRAGMA foreign_keys 没有生效）：

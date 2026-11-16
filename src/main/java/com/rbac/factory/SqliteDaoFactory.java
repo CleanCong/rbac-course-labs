@@ -1,8 +1,10 @@
 package com.rbac.factory;
 
+import com.rbac.dao.AuditLogDao;
 import com.rbac.dao.PermissionDao;
 import com.rbac.dao.RoleDao;
 import com.rbac.dao.UserDao;
+import com.rbac.dao.impl.sqlite.SqliteAuditLogDao;
 import com.rbac.dao.impl.sqlite.SqlitePermissionDao;
 import com.rbac.dao.impl.sqlite.SqliteRoleDao;
 import com.rbac.dao.impl.sqlite.SqliteUserDao;
@@ -44,6 +46,12 @@ public final class SqliteDaoFactory implements DaoFactory {
     @Override
     public PermissionDao createPermissionDao() {
         return new SqlitePermissionDao(dataSource);
+    }
+
+    /** 造出本族的审计日志 DAO。 */
+    @Override
+    public AuditLogDao createAuditLogDao() {
+        return new SqliteAuditLogDao(dataSource);
     }
 
     /** 报告族名，供单例注册时作为 key。 */

@@ -1,8 +1,10 @@
 package com.rbac.factory;
 
+import com.rbac.dao.AuditLogDao;
 import com.rbac.dao.PermissionDao;
 import com.rbac.dao.RoleDao;
 import com.rbac.dao.UserDao;
+import com.rbac.dao.impl.mysql.MysqlAuditLogDao;
 import com.rbac.dao.impl.mysql.MysqlPermissionDao;
 import com.rbac.dao.impl.mysql.MysqlRoleDao;
 import com.rbac.dao.impl.mysql.MysqlUserDao;
@@ -12,7 +14,7 @@ import javax.sql.DataSource;
 /**
  * MySQL 产品族的具体工厂。
  *
- * 构造时注入该族的数据源，因此三个 create 出来的 DAO 必然共用同一个连接池——
+ * 构造时注入该族的数据源，因此四个 create 出来的 DAO 必然共用同一个连接池——
  * 这一点是结构保证，不依赖调用方自觉。工厂只持有一个 DataSource，不持有连接串与池参数。
  *
  * 每多一个数据库，就多一个这样的类，已有类一行都不用改，这就是开闭原则在本实验里的落地方式。
@@ -46,6 +48,12 @@ public final class MysqlDaoFactory implements DaoFactory {
     @Override
     public PermissionDao createPermissionDao() {
         return new MysqlPermissionDao(dataSource);
+    }
+
+    /** 造出本族的审计日志 DAO。 */
+    @Override
+    public AuditLogDao createAuditLogDao() {
+        return new MysqlAuditLogDao(dataSource);
     }
 
     /** 报告族名，供单例注册时作为 key。 */

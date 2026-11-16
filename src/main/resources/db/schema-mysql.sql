@@ -22,11 +22,12 @@ SET NAMES utf8mb4;
 
 -- -----------------------------------------------------------------------------
 -- 0. 清理
--- 删除顺序与建表顺序严格相反：先删两张关联表，再删三张主表。
--- 否则主表被外键引用，DROP 会失败。
+-- 删除顺序与建表顺序严格相反：先删关联表与日志表，再删三张主表。
+-- 否则主表被外键引用，DROP 会失败。audit_log 没有外键，放最前面即可。
 -- 注意：这里刻意不使用 SET FOREIGN_KEY_CHECKS=0 绕开顺序问题，
 --       因为它会掩盖真实的依赖关系，使人失去"外键是否真的生效"的判断力。
 -- -----------------------------------------------------------------------------
+DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS role_permissions;
 DROP TABLE IF EXISTS user_roles;
 DROP TABLE IF EXISTS permissions;
@@ -194,7 +195,41 @@ CREATE TABLE role_permissions (
   COMMENT = '角色权限关联表';
 
 -- =============================================================================
--- 6. 种子数据
+-- 6. audit_log 审计日志表（实验四新增）
+-- =============================================================================
+-- 为什么单独一张表，而不是写进业务表：
+--   审计是"某个动作发生过"的记录，和"当前状态是什么"是两件事。业务行可以被改、
+--   被删，审计行不能。分表之后，业务表的删除不会带走历史。
+--
+-- 为什么 operator_id 不建外键：
+--   审计要保留历史。用户被删除后，他做过的事仍然是事实，外键会逼着我们在
+--   "删用户"和"留日志"之间二选一。这里只存操作人主键的快照，不保证它还能查到。
+--
+-- 为什么 details 用 TEXT 而不是拆成多列：
+--   不同事件的详情字段不同（登录带 reason，授权带 permissionIds），
+--   拆列会得到一张宽表，大半列是空的。存成 k=v 文本，由应用层负责编解码。
+--
+-- 索引按查询方式给：审计页大多按时间倒序翻页，按类型筛选也很常见。
+-- 没有给 operator_id 建索引，因为当前没有"按人查全部操作"的入口；
+-- 真要做，再补一个即可，索引不是越多越好。
+-- -----------------------------------------------------------------------------
+CREATE TABLE audit_log (
+    id            BIGINT      NOT NULL AUTO_INCREMENT COMMENT '日志主键',
+    event_type    VARCHAR(64) NOT NULL COMMENT '事件类型，如 LOGIN_SUCCESS、PERMISSION_ASSIGN',
+    event_time    DATETIME    NOT NULL COMMENT '事件发生时间，由应用层生成',
+    operator_id   BIGINT      NULL COMMENT '操作人主键快照，未知时为 NULL',
+    operator_name VARCHAR(50) NULL COMMENT '操作人名称快照',
+    details       TEXT        NULL COMMENT '事件详情，k=v 形式，由应用层编解码',
+    PRIMARY KEY (id),
+    KEY idx_audit_log_event_time (event_time),
+    KEY idx_audit_log_event_type (event_type)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_0900_ai_ci
+  COMMENT = '业务事件审计日志表';
+
+-- =============================================================================
+-- 7. 种子数据
 -- =============================================================================
 -- 设计约束：
 --   1. 主键显式指定，不依赖自增序列。两族的自增起点与序列维护方式不同，
@@ -207,19 +242,19 @@ CREATE TABLE role_permissions (
 --      "两次哈希相等"来验证，只能用 verify 校验。
 -- =============================================================================
 
--- 6.1 用户（3 条）
+-- 7.1 用户（3 条）
 INSERT INTO users (id, username, password_hash, email, status, create_time) VALUES
-(1, 'admin',  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'admin@example.com', 1, '2026-01-01 08:00:00'),
-(2, 'alice',  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'alice@example.com', 1, '2026-01-01 08:10:00'),
-(3, 'bob',    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'bob@example.com',   0, '2026-01-01 08:20:00');
+(1, 'admin',  '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'admin@example.com', 1, '2026-01-01 08:00:00'),
+(2, 'alice',  '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'alice@example.com', 1, '2026-01-01 08:10:00'),
+(3, 'bob',    '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'bob@example.com',   0, '2026-01-01 08:20:00');
 
--- 6.2 角色（3 条）
+-- 7.2 角色（3 条）
 INSERT INTO roles (id, role_name, description, create_time) VALUES
 (1, 'ADMIN',    '系统管理员，拥有全部权限', '2026-01-01 08:00:00'),
 (2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
 (3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
--- 6.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
+-- 7.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
 -- 组节点的 action 统一填 *，表示“整组”，不需要具体动作；叶子节点的 code 仍然是 resource:action
 -- override_parent 是权限定义层面的标记：标为 1 的节点不参与继承，只能被单独授予。
 -- 种子数据里全部为 0，因为这类标记应该由管理员在定义权限时按需设置，
@@ -239,14 +274,14 @@ INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, 
 (12, 11,   'perm:read',   '查看权限',     'perm',   'read',   0, '2026-01-01 08:00:00'),
 (13, 11,   'perm:assign', '分配用户角色', 'perm',   'assign', 0, '2026-01-01 08:00:00');
 
--- 6.4 用户-角色（4 条，注意 alice 拥有两个角色，用于验证多角色场景）
+-- 7.4 用户-角色（4 条，注意 alice 拥有两个角色，用于验证多角色场景）
 INSERT INTO user_roles (user_id, role_id) VALUES
 (1, 1),
 (2, 2),
 (2, 3),
 (3, 3);
 
--- 6.5 角色-权限（ADMIN 授一个组，OPERATOR 与 AUDITOR 逐条授叶子）
+-- 7.5 角色-权限（ADMIN 授一个组，OPERATOR 与 AUDITOR 逐条授叶子）
 -- 这里刻意把两种写法并排放：ADMIN 只写一行，授予 system 组，靠继承拿到整棵子树；
 -- OPERATOR 和 AUDITOR 逐条授叶子，权限范围写得死，加一条新权限不会自动跑进来。
 -- effect 为 GRANT 表示授予，DENY 表示明确拒绝，拒绝优先于任何来源的授予。
@@ -257,14 +292,15 @@ INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
 (3, 3, 'GRANT'), (3, 8, 'GRANT'), (3, 12, 'GRANT');
 
 -- =============================================================================
--- 7. 自检
+-- 8. 自检
 -- =============================================================================
--- 期望结果：5 行表名 / 3 行 / 13 行 / 4 行 / 8 行
+-- 期望结果：6 张表 / 3 行 / 13 行 / 4 行 / 8 行 / 0 行
 -- SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE();
 -- SELECT COUNT(*) AS users_cnt FROM users;
 -- SELECT COUNT(*) AS perms_cnt FROM permissions;
 -- SELECT COUNT(*) AS ur_cnt FROM user_roles;
 -- SELECT COUNT(*) AS rp_cnt FROM role_permissions;
+-- SELECT COUNT(*) AS audit_cnt FROM audit_log;
 --
 -- 外键生效验证（应报错 1452，若插入成功则外键未生效）：
 -- INSERT INTO user_roles (user_id, role_id) VALUES (1, 999);

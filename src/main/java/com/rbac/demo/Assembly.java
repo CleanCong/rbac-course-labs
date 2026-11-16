@@ -6,6 +6,8 @@ import com.rbac.ds.DataSourceManager;
 import com.rbac.exception.ConfigException;
 import com.rbac.factory.DaoFactory;
 import com.rbac.init.DbInitializer;
+import com.rbac.pattern.observer.BusinessEventSubject;
+import com.rbac.pattern.observer.EventSubject;
 import com.rbac.service.PermissionService;
 import com.rbac.service.RoleService;
 import com.rbac.service.UserService;
@@ -110,26 +112,42 @@ public final class Assembly implements AutoCloseable {
         String family = manager.getCurrentFamily();
         return servicesByFamily.computeIfAbsent(family, key -> {
             DaoFactory factory = currentFactory();
+            // 主题也按族缓存：审计监听器依赖本族的 AuditLogDao，切族后必须换一套
+            BusinessEventSubject subject = new BusinessEventSubject();
             PermissionService permission = new PermissionServiceImpl(factory.createPermissionDao());
             RoleService role = new RoleServiceImpl(factory.createRoleDao(), permission,
-                    new TransactionTemplate(manager.getDataSource()));
+                    new TransactionTemplate(manager.getDataSource()), subject);
             UserService user = new UserServiceImpl(factory.createUserDao(), factory.createRoleDao(),
-                    permission, new TransactionTemplate(manager.getDataSource()));
-            return new Services(permission, role, user);
+                    permission, new TransactionTemplate(manager.getDataSource()), subject);
+            return new Services(permission, role, user, subject);
         });
     }
 
-    /** 一个族上装配好的三个服务，只是用来打包，没有别的行为。 */
+    /**
+     * 当前族的事件主题。
+     *
+     * 监听器由调用方登记（演示程序或 Web 层的启动代码），装配层不替业务决定
+     * “要不要审计、要不要打印”。这里只保证同一族的三个服务共用同一个主题，
+     * 否则用户在用户服务上登记监听器，角色服务发的事件它收不到。
+     */
+    public EventSubject eventSubject() {
+        return services().subject;
+    }
+
+    /** 一个族上装配好的三个服务与事件主题，只是用来打包，没有别的行为。 */
     private static final class Services {
 
         private final PermissionService permission;
         private final RoleService role;
         private final UserService user;
+        private final BusinessEventSubject subject;
 
-        private Services(PermissionService permission, RoleService role, UserService user) {
+        private Services(PermissionService permission, RoleService role, UserService user,
+                         BusinessEventSubject subject) {
             this.permission = permission;
             this.role = role;
             this.user = user;
+            this.subject = subject;
         }
     }
 

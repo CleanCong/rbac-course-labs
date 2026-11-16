@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1220" width="1800" height="1220">
+  <defs>
+    <marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse">
+      <path d="M1,1 L11,6 L1,11 Z" fill="#ffffff" stroke="#374151" stroke-width="1"/>
+    </marker>
+    <marker id="open" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse">
+      <path d="M2,2 L10,6 L2,10" fill="none" stroke="#374151" stroke-width="1.2" stroke-linecap="round"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #ffffff; stroke: #374151; stroke-width: 1.2; }
+    .iface { fill: #eef4fb; stroke: #2f5d8a; stroke-width: 1.2; }
+    .event { fill: #f8f4e8; stroke: #8a6d3b; stroke-width: 1.2; }
+    .listener { fill: #eef7f1; stroke: #2f7d5b; stroke-width: 1.2; }
+    .title { font: 600 16px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #111827; }
+    .stereo { font: 12px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #4b5563; }
+    .member { font: 13px Consolas, "Courier New", monospace; fill: #374151; }
+    .rel { fill: none; stroke: #374151; stroke-width: 1.3; }
+    .dash { stroke-dasharray: 7 5; }
+    .label { font: 12px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #4b5563; }
+    .note { font: 13px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #4b5563; }
+  </style>
+
+  <text x="70" y="40" class="title">实验四 观察者模式类图</text>
+  <text x="70" y="62" class="note">实线空心三角 = 继承，虚线空心三角 = 实现，空心箭头 = 关联/依赖</text>
+
+  <rect x="70" y="80" width="360" height="190" rx="2" class="iface"/>
+  <text x="88" y="108" class="stereo">«interface»</text>
+  <text x="88" y="132" class="title">BusinessEvent</text>
+  <text x="88" y="160" class="member">+getEventType(): String</text>
+  <text x="88" y="180" class="member">+getTimestamp(): long</text>
+  <text x="88" y="200" class="member">+getSource(): Object</text>
+  <text x="88" y="220" class="member">+getOperatorId(): Long</text>
+  <text x="88" y="240" class="member">+getOperatorName(): String</text>
+  <text x="88" y="260" class="member">+getDetails(): Map&lt;String,Object&gt;</text>
+
+  <rect x="70" y="330" width="380" height="200" rx="2" class="event"/>
+  <text x="88" y="358" class="title">AbstractBusinessEvent</text>
+  <text x="88" y="384" class="member">-eventType: String</text>
+  <text x="88" y="404" class="member">-timestamp: long</text>
+  <text x="88" y="424" class="member">-source: Object</text>
+  <text x="88" y="444" class="member">-operatorId: Long</text>
+  <text x="88" y="464" class="member">-operatorName: String</text>
+  <text x="88" y="484" class="member">-details: Map&lt;String,Object&gt;</text>
+  <text x="88" y="504" class="member">+addDetail(key, value): void</text>
+
+  <rect x="50" y="610" width="210" height="100" rx="2" class="event"/>
+  <text x="68" y="638" class="title">UserLoginEvent</text>
+  <text x="68" y="666" class="member">+UserLoginEvent(...)</text>
+
+  <rect x="280" y="610" width="250" height="100" rx="2" class="event"/>
+  <text x="298" y="638" class="title">PermissionChangeEvent</text>
+  <text x="298" y="666" class="member">+PermissionChangeEvent(...)</text>
+
+  <rect x="550" y="610" width="210" height="100" rx="2" class="event"/>
+  <text x="568" y="638" class="title">RoleChangeEvent</text>
+  <text x="568" y="666" class="member">+RoleChangeEvent(...)</text>
+
+  <line x1="155" y1="610" x2="155" y2="532" class="rel" marker-end="url(#tri)"/>
+  <line x1="405" y1="610" x2="405" y2="532" class="rel" marker-end="url(#tri)"/>
+  <line x1="655" y1="610" x2="430" y2="532" class="rel" marker-end="url(#tri)"/>
+  <line x1="250" y1="330" x2="250" y2="272" class="rel dash" marker-end="url(#tri)"/>
+
+  <rect x="880" y="80" width="400" height="150" rx="2" class="iface"/>
+  <text x="898" y="108" class="stereo">«interface»</text>
+  <text x="898" y="132" class="title">EventSubject</text>
+  <text x="898" y="160" class="member">+registerListener(l): void</text>
+  <text x="898" y="180" class="member">+unregisterListener(l): void</text>
+  <text x="898" y="200" class="member">+notifyListeners(e): void</text>
+
+  <rect x="800" y="300" width="330" height="150" rx="2" class="box"/>
+  <text x="818" y="328" class="title">BusinessEventSubject</text>
+  <text x="818" y="354" class="member">-listeners: CopyOnWriteArrayList</text>
+  <text x="818" y="374" class="member">+registerListener(l): void</text>
+  <text x="818" y="394" class="member">+unregisterListener(l): void</text>
+  <text x="818" y="414" class="member">+notifyListeners(e): void</text>
+  <text x="818" y="434" class="member">+listenerCount(): int</text>
+
+  <rect x="1180" y="300" width="360" height="180" rx="2" class="box"/>
+  <text x="1198" y="328" class="title">AsyncEventSubject</text>
+  <text x="1198" y="354" class="member">-delegate: EventSubject</text>
+  <text x="1198" y="374" class="member">-pool: ThreadPoolExecutor</text>
+  <text x="1198" y="394" class="member">+notifyListeners(e): void</text>
+  <text x="1198" y="414" class="member">+registerListener(l): void</text>
+  <text x="1198" y="434" class="member">+unregisterListener(l): void</text>
+  <text x="1198" y="454" class="member">+flush(): void</text>
+  <text x="1198" y="474" class="member">+close(): void</text>
+
+  <rect x="800" y="530" width="740" height="100" rx="2" class="iface"/>
+  <text x="818" y="558" class="stereo">«interface»</text>
+  <text x="818" y="582" class="title">BusinessEventListener</text>
+  <text x="818" y="608" class="member">+onEvent(event: BusinessEvent): void</text>
+
+  <rect x="780" y="710" width="280" height="140" rx="2" class="listener"/>
+  <text x="798" y="738" class="title">AuditLogListener</text>
+  <text x="798" y="766" class="member">-auditLogDao: AuditLogDao</text>
+  <text x="798" y="786" class="member">+onEvent(event): void</text>
+  <text x="798" y="812" class="member">try-catch 写库异常</text>
+
+  <rect x="1090" y="710" width="240" height="120" rx="2" class="listener"/>
+  <text x="1108" y="738" class="title">ConsoleLogListener</text>
+  <text x="1108" y="766" class="member">+onEvent(event): void</text>
+  <text x="1108" y="792" class="member">输出到控制台</text>
+
+  <rect x="1360" y="710" width="280" height="150" rx="2" class="listener"/>
+  <text x="1378" y="738" class="title">AlertListener</text>
+  <text x="1378" y="766" class="member">-failureCounts: Map</text>
+  <text x="1378" y="786" class="member">-sensitiveCodes: Set</text>
+  <text x="1378" y="806" class="member">-alertCount: AtomicInteger</text>
+  <text x="1378" y="826" class="member">+onEvent(event): void</text>
+
+  <rect x="780" y="930" width="280" height="110" rx="2" class="iface"/>
+  <text x="798" y="958" class="stereo">«interface»</text>
+  <text x="798" y="982" class="title">AuditLogDao</text>
+  <text x="798" y="1008" class="member">+insert(log): long</text>
+  <text x="798" y="1028" class="member">+findRecent(limit): List</text>
+
+  <rect x="780" y="1080" width="280" height="100" rx="2" class="box"/>
+  <text x="798" y="1108" class="title">AuditLog</text>
+  <text x="798" y="1134" class="member">-eventType: String</text>
+  <text x="798" y="1154" class="member">-operatorName: String</text>
+
+  <line x1="965" y1="300" x2="1000" y2="232" class="rel dash" marker-end="url(#tri)"/>
+  <line x1="1360" y1="300" x2="1180" y2="232" class="rel dash" marker-end="url(#tri)"/>
+  <path d="M1540,350 L1640,350 L1640,155 L1282,155" class="rel" marker-end="url(#open)"/>
+  <text x="1548" y="342" class="label">delegate</text>
+
+  <path d="M880,155 L770,155 L770,580 L798,580" class="rel" marker-end="url(#open)"/>
+  <text x="758" y="430" class="label" text-anchor="end">notifies</text>
+
+  <line x1="920" y1="710" x2="920" y2="632" class="rel dash" marker-end="url(#tri)"/>
+  <line x1="1210" y1="710" x2="1210" y2="632" class="rel dash" marker-end="url(#tri)"/>
+  <line x1="1500" y1="710" x2="1500" y2="632" class="rel dash" marker-end="url(#tri)"/>
+
+  <line x1="920" y1="850" x2="920" y2="928" class="rel" marker-end="url(#open)"/>
+  <text x="930" y="894" class="label">写入</text>
+  <line x1="920" y1="1040" x2="920" y2="1078" class="rel" marker-end="url(#open)"/>
+  <text x="930" y="1064" class="label">映射</text>
+</svg>

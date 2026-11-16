@@ -1,5 +1,6 @@
 package com.rbac;
 
+import com.rbac.dao.AuditLogDao;
 import com.rbac.dao.PermissionDao;
 import com.rbac.dao.RoleDao;
 import com.rbac.dao.UserDao;
@@ -15,6 +16,7 @@ import com.rbac.factory.SqliteDaoFactory;
 import com.rbac.init.DbInitializer;
 import com.rbac.init.MysqlDbInitializer;
 import com.rbac.init.SqliteDbInitializer;
+import com.rbac.model.AuditLog;
 import com.rbac.model.Permission;
 import com.rbac.model.Role;
 import com.rbac.model.User;
@@ -253,6 +255,33 @@ public final class DaoIntegrationTest {
             exec("UPDATE users SET status = 1 WHERE id = 2", "PRAGMA ignore_check_constraints = OFF");
             check("数据修复后恢复正常读取", userDao.findById(2).getStatus() == UserStatus.ENABLED);
         }
+        // 10. 审计日志 DAO
+        // 审计表只增不改，所以这里验的是"写得进、读得回、条件筛得准"三件事。
+        // operator_id 允许为空，是登录失败（用户不存在）这类事件的真实情况；
+        // 空值必须能原样读回 null，不能被驱动转成 0，否则审计里会多出一个 id=0 的假用户。
+        AuditLogDao auditLogDao = factory.createAuditLogDao();
+        check("审计表初始为空", auditLogDao.countAll() == 0);
+
+        AuditLog success = new AuditLog("LOGIN_SUCCESS", LocalDateTime.of(2026, 1, 1, 9, 0, 0),
+                2L, "alice", "reason=密码正确");
+        long auditId = auditLogDao.insert(success);
+        check("审计写入返回主键并回填", auditId > 0 && success.getId() == auditId);
+        check("审计总数为 1", auditLogDao.countAll() == 1);
+
+        AuditLog loaded = auditLogDao.findRecent(1).get(0);
+        check("审计字段完整读回", "LOGIN_SUCCESS".equals(loaded.getEventType())
+                && LocalDateTime.of(2026, 1, 1, 9, 0, 0).equals(loaded.getEventTime())
+                && Long.valueOf(2L).equals(loaded.getOperatorId())
+                && "alice".equals(loaded.getOperatorName())
+                && "reason=密码正确".equals(loaded.getDetails()));
+
+        AuditLog failure = new AuditLog("LOGIN_FAILURE", null, null, "system", "reason=用户不存在");
+        auditLogDao.insert(failure);
+        check("时间为空时自动补全", failure.getEventTime() != null);
+        AuditLog latest = auditLogDao.findRecent(1).get(0);
+        check("operator_id 为空能读回 null", latest.getOperatorId() == null);
+        check("按类型筛选只返回 LOGIN_SUCCESS", auditLogDao.findByType("LOGIN_SUCCESS", 10).size() == 1);
+        check("非法 limit 返回空列表", auditLogDao.findRecent(0).isEmpty());
     }
 
     /**

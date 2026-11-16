@@ -1,23 +1,33 @@
 package com.rbac.service.impl;
 
 import com.rbac.dao.RoleDao;
+import com.rbac.event.EventTypes;
+import com.rbac.event.PermissionChangeEvent;
+import com.rbac.event.RoleChangeEvent;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.exception.ForeignKeyViolationException;
 import com.rbac.model.Permission;
 import com.rbac.model.Role;
 import com.rbac.model.RoleStatus;
+import com.rbac.pattern.observer.EventSubject;
 import com.rbac.service.PermissionService;
 import com.rbac.service.RoleService;
 import com.rbac.service.exception.BusinessException;
 import com.rbac.service.exception.PermissionDeniedException;
 import com.rbac.service.exception.RoleNotFoundException;
+import com.rbac.service.support.Operator;
+import com.rbac.service.support.OperatorContext;
 import com.rbac.service.support.PermissionCache;
 import com.rbac.service.support.Validators;
 import com.rbac.tx.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -40,12 +50,16 @@ public final class RoleServiceImpl implements RoleService {
     /** 事务模板，分配业务必须整体成功或整体失败。 */
     private final TransactionTemplate transactionTemplate;
 
-    /** 构造注入。四个依赖全部是接口或工具，没有一个具体实现类，换数据库不需要改这里。 */
+    /** 事件主题，角色与权限变更之后在这里发布事件。 */
+    private final EventSubject eventSubject;
+
+    /** 构造注入。五个依赖全部是接口或工具，没有一个具体实现类，换数据库不需要改这里。 */
     public RoleServiceImpl(RoleDao roleDao, PermissionService permissionService,
-                           TransactionTemplate transactionTemplate) {
+                           TransactionTemplate transactionTemplate, EventSubject eventSubject) {
         this.roleDao = roleDao;
         this.permissionService = permissionService;
         this.transactionTemplate = transactionTemplate;
+        this.eventSubject = Objects.requireNonNull(eventSubject, "事件主题不能为空");
     }
 
     /**
@@ -78,6 +92,7 @@ public final class RoleServiceImpl implements RoleService {
         } catch (DuplicateKeyException e) {
             throw new BusinessException("角色名已存在：" + name, e);
         }
+        publishRole(EventTypes.ROLE_CREATE, role);
         return role;
     }
 
@@ -111,6 +126,7 @@ public final class RoleServiceImpl implements RoleService {
         } catch (DuplicateKeyException e) {
             throw new BusinessException("角色名已被占用：" + name, e);
         }
+        publishRole(EventTypes.ROLE_UPDATE, role);
         return role;
     }
 
@@ -118,12 +134,15 @@ public final class RoleServiceImpl implements RoleService {
     @Override
     public void deleteRole(Long roleId) {
         long id = Validators.requireId(roleId, "角色主键");
-        if (roleDao.findById(id) == null) {
+        Role role = roleDao.findById(id);
+        if (role == null) {
             throw new RoleNotFoundException("角色不存在：" + id);
         }
         roleDao.deleteById(id);
         // 角色没了，它身上的授权和用户绑定都随外键级联消失，用户算出来的权限会变
         PermissionCache.invalidate();
+        // 删完就查不到 role 了，事件里的角色名必须是删除前取好的快照
+        publishRole(EventTypes.ROLE_DELETE, role);
     }
 
     /** 按主键查，找不到抛 RoleNotFoundException。 */
@@ -198,28 +217,31 @@ public final class RoleServiceImpl implements RoleService {
     @Override
     public void assignPermissionsToRole(Long roleId, List<Long> grantedIds, List<Long> deniedIds) {
         long id = Validators.requireId(roleId, "角色主键");
-        if (roleDao.findById(id) == null) {
+        Role role = roleDao.findById(id);
+        if (role == null) {
             throw new RoleNotFoundException("角色不存在：" + id);
         }
 
         List<Long> granted = grantedIds == null ? List.of() : grantedIds;
         List<Long> denied = deniedIds == null ? List.of() : deniedIds;
-        Set<Long> known = new HashSet<>();
+        // 一次全量查询同时做两件事：校验 id 是否存在，以及把 id 翻译成权限码。
+        // 事件里带权限码而不是只带 id，告警监听器就不用再回查权限表。
+        Map<Long, String> knownCodes = new HashMap<>();
         for (Permission permission : permissionService.findAll()) {
-            known.add(permission.getId());
+            knownCodes.put(permission.getId(), permission.getPermCode());
         }
 
         Set<Long> seen = new HashSet<>();
         for (Long permissionId : granted) {
             long pid = Validators.requireId(permissionId, "权限主键");
-            if (!known.contains(pid)) {
+            if (!knownCodes.containsKey(pid)) {
                 throw new PermissionDeniedException("权限不存在，无法分配：" + pid);
             }
             seen.add(pid);
         }
         for (Long permissionId : denied) {
             long pid = Validators.requireId(permissionId, "权限主键");
-            if (!known.contains(pid)) {
+            if (!knownCodes.containsKey(pid)) {
                 throw new PermissionDeniedException("权限不存在，无法拒绝：" + pid);
             }
             if (!seen.add(pid)) {
@@ -249,6 +271,7 @@ public final class RoleServiceImpl implements RoleService {
         });
         // 授权变了，所有算过这个角色相关权限的缓存都要作废
         PermissionCache.invalidate();
+        publishPermissionChange(role, granted, denied, knownCodes);
     }
 
     /** 查角色拥有的权限，角色不存在时抛异常而不是返回空列表，避免把“查无此角色”误当成“没有任何权限”。 */
@@ -272,7 +295,56 @@ public final class RoleServiceImpl implements RoleService {
             return;
         }
         roleDao.updateStatus(id, target.getCode());
+        role.setStatus(target);
         // 禁用的角色不再贡献权限，这也是会改变用户权限集合的写操作
         PermissionCache.invalidate();
+        publishRole(EventTypes.ROLE_UPDATE, role, "status", target.name());
+    }
+
+    /** 发布角色事件，操作人从上下文取，没设置时按 system 处理。 */
+    private void publishRole(String type, Role role) {
+        publishRole(type, role, null, null);
+    }
+
+    /** 发布角色事件，可附带一个额外字段，比如状态变更的 status。 */
+    private void publishRole(String type, Role role, String extraKey, Object extraValue) {
+        Operator operator = OperatorContext.currentOrSystem();
+        RoleChangeEvent event = new RoleChangeEvent(type, this, operator.getId(), operator.getName());
+        event.addDetail("roleId", role.getId());
+        event.addDetail("roleName", role.getRoleName());
+        if (extraKey != null) {
+            event.addDetail(extraKey, extraValue);
+        }
+        eventSubject.notifyListeners(event);
+    }
+
+    /** 发布权限变更事件，带上 id 与权限码，告警监听器不需要回查权限表。 */
+    private void publishPermissionChange(Role role, List<Long> granted, List<Long> denied,
+                                         Map<Long, String> knownCodes) {
+        Operator operator = OperatorContext.currentOrSystem();
+        PermissionChangeEvent event = new PermissionChangeEvent(
+                granted.isEmpty() ? EventTypes.PERMISSION_REVOKE : EventTypes.PERMISSION_ASSIGN,
+                this, operator.getId(), operator.getName());
+        event.addDetail("roleId", role.getId());
+        event.addDetail("roleName", role.getRoleName());
+        event.addDetail("grantedIds", granted);
+        event.addDetail("deniedIds", denied);
+        event.addDetail("grantedCodes", codesOf(granted, knownCodes));
+        event.addDetail("deniedCodes", codesOf(denied, knownCodes));
+        event.addDetail("grantedCount", granted.size());
+        event.addDetail("deniedCount", denied.size());
+        eventSubject.notifyListeners(event);
+    }
+
+    /** 把权限 id 翻译成权限码，顺序与传入的 id 一致。 */
+    private static List<String> codesOf(List<Long> ids, Map<Long, String> knownCodes) {
+        List<String> codes = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            String code = knownCodes.get(id);
+            if (code != null) {
+                codes.add(code);
+            }
+        }
+        return codes;
     }
 }

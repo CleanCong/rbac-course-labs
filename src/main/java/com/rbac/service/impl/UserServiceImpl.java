@@ -2,6 +2,9 @@ package com.rbac.service.impl;
 
 import com.rbac.dao.RoleDao;
 import com.rbac.dao.UserDao;
+import com.rbac.event.EventTypes;
+import com.rbac.event.RoleChangeEvent;
+import com.rbac.event.UserLoginEvent;
 import com.rbac.exception.DuplicateKeyException;
 import com.rbac.exception.ForeignKeyViolationException;
 import com.rbac.model.Permission;
@@ -10,11 +13,14 @@ import com.rbac.model.Role;
 import com.rbac.model.User;
 import com.rbac.model.UserStatus;
 import com.rbac.pattern.composite.PermissionComponent;
+import com.rbac.pattern.observer.EventSubject;
 import com.rbac.service.PermissionService;
 import com.rbac.service.UserService;
 import com.rbac.service.exception.BusinessException;
 import com.rbac.service.exception.RoleNotFoundException;
 import com.rbac.service.exception.UserNotFoundException;
+import com.rbac.service.support.Operator;
+import com.rbac.service.support.OperatorContext;
 import com.rbac.service.support.PermissionCache;
 import com.rbac.service.support.Validators;
 import com.rbac.tx.TransactionTemplate;
@@ -31,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -78,8 +85,11 @@ public final class UserServiceImpl implements UserService {
     /** 事务模板，重新分配角色时使用。 */
     private final TransactionTemplate transactionTemplate;
 
+    /** 事件主题，登录与角色分配之后在这里发布事件。 */
+    private final EventSubject eventSubject;
+
     /**
-     * 构造注入，四个依赖全部由装配层传入。
+     * 构造注入，五个依赖全部由装配层传入。
      *
      * 这里比手册示例少一个 RoleService。示例里算权限是“先查角色、再逐个角色取权限”，
      * 那是典型的 N+1：用户有 5 个角色就要发 6 次查询。实验一的 UserDao 已经提供了
@@ -87,11 +97,13 @@ public final class UserServiceImpl implements UserService {
      * 角色相关的规则仍然归 RoleService，只是“算这个人有哪些权限”这件事不需要它参与。
      */
     public UserServiceImpl(UserDao userDao, RoleDao roleDao,
-                           PermissionService permissionService, TransactionTemplate transactionTemplate) {
+                           PermissionService permissionService, TransactionTemplate transactionTemplate,
+                           EventSubject eventSubject) {
         this.userDao = userDao;
         this.roleDao = roleDao;
         this.permissionService = permissionService;
         this.transactionTemplate = transactionTemplate;
+        this.eventSubject = Objects.requireNonNull(eventSubject, "事件主题不能为空");
     }
 
     /**
@@ -147,9 +159,11 @@ public final class UserServiceImpl implements UserService {
         String raw = Validators.requireText(password, "密码");
         User user = userDao.findByUsername(name);
         if (user == null) {
+            publishLogin(EventTypes.LOGIN_FAILURE, null, name, "用户不存在");
             throw new UserNotFoundException("用户不存在：" + name);
         }
         if (!user.isEnabled()) {
+            publishLogin(EventTypes.LOGIN_FAILURE, user.getId(), user.getUsername(), "用户已被禁用");
             throw new BusinessException("用户已被禁用，无法登录：" + name);
         }
         boolean matched;
@@ -157,12 +171,29 @@ public final class UserServiceImpl implements UserService {
             matched = BCrypt.checkpw(raw, user.getPasswordHash());
         } catch (IllegalArgumentException e) {
             // 库里的哈希格式不合法，属于数据问题。转成业务异常，避免把 BCrypt 的内部报错抛到界面
+            publishLogin(EventTypes.LOGIN_FAILURE, user.getId(), user.getUsername(), "账号数据异常");
             throw new BusinessException("账号数据异常，密码无法校验，请联系管理员", e);
         }
         if (!matched) {
+            publishLogin(EventTypes.LOGIN_FAILURE, user.getId(), user.getUsername(), "密码错误");
             throw new BusinessException("密码错误");
         }
+        publishLogin(EventTypes.LOGIN_SUCCESS, user.getId(), user.getUsername(), null);
         return user;
+    }
+
+    /**
+     * 发布登录事件。
+     *
+     * 失败分支也要发：审计关心的是“有人尝试过”，告警关心的是“连续失败了几次”，
+     * 这两件事都不会因为登录没成功就不存在。reason 只在失败时带。
+     */
+    private void publishLogin(String type, Long operatorId, String operatorName, String reason) {
+        UserLoginEvent event = new UserLoginEvent(type, this, operatorId, operatorName);
+        if (reason != null) {
+            event.addDetail("reason", reason);
+        }
+        eventSubject.notifyListeners(event);
     }
 
     /**
@@ -258,7 +289,8 @@ public final class UserServiceImpl implements UserService {
     @Override
     public void assignRolesToUser(Long userId, List<Long> roleIds) {
         long id = Validators.requireId(userId, "用户主键");
-        if (userDao.findById(id) == null) {
+        User user = userDao.findById(id);
+        if (user == null) {
             throw new UserNotFoundException("用户不存在：" + id);
         }
 
@@ -284,6 +316,17 @@ public final class UserServiceImpl implements UserService {
             }
         });
         PermissionCache.invalidate();
+
+        // 提交之后再通知。事件里带的是目标用户，操作人从上下文取，两者不是一个人。
+        Operator operator = OperatorContext.currentOrSystem();
+        RoleChangeEvent event = new RoleChangeEvent(
+                targets.isEmpty() ? EventTypes.ROLE_REVOKE : EventTypes.ROLE_ASSIGN,
+                this, operator.getId(), operator.getName());
+        event.addDetail("targetUserId", id);
+        event.addDetail("targetUsername", user.getUsername());
+        event.addDetail("roleIds", targets);
+        event.addDetail("roleCount", targets.size());
+        eventSubject.notifyListeners(event);
     }
 
     /** 查用户的角色。包含被禁用的角色，界面上需要显示它们的存在与状态。 */
