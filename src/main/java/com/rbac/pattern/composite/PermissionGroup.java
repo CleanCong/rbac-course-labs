@@ -67,14 +67,14 @@ public final class PermissionGroup extends AbstractPermission {
      *
      * 父引用是给 getPermissionPath 用的。挂载时顺手记下，卸下时清空，
      * 保证路径永远与当前树结构一致。
+     *
+     * 这里不需要 instanceof：PermissionComponent 是 sealed 接口，只允许
+     * AbstractPermission 这一支实现，所以转换在编译期就是安全的。安全式节点
+     * 实现的是另一个接口，本来就传不进来，不需要运行时再挡一次。
      */
     @Override
     public void add(PermissionComponent component) {
         Objects.requireNonNull(component, "子节点不能为空");
-        if (!(component instanceof AbstractPermission)) {
-            // 透明式与安全式是两套体系，节点不能跨体系挂载，否则路径回推会转不过去
-            throw new IllegalArgumentException("不能挂载不同体系的节点：" + component.getPermCode());
-        }
         if (children.contains(component)) {
             return;
         }

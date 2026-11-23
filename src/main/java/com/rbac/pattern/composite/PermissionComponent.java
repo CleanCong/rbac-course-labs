@@ -11,8 +11,11 @@ import java.util.List;
  * 收益是客户端一行类型判断都不用写。
  *
  * 与之相对的安全式在 {@link PermissionComponentSafe} 里，那个接口不含 add/remove。
+ *
+ * 接口声明为 sealed，只允许 {@link AbstractPermission} 这一支实现。这样组节点挂载
+ * 子节点时可以直接转换，不需要 instanceof；安全式实现的是另一个接口，编译期就传不进来。
  */
-public interface PermissionComponent {
+public sealed interface PermissionComponent permits AbstractPermission {
 
     /** 节点标识。组节点是资源名（如 user），叶子节点是权限码（如 user:add）。 */
     String getPermCode();
