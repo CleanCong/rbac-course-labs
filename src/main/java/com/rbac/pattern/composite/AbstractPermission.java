@@ -14,7 +14,7 @@ import java.util.List;
  * 这个方法才实现得了。这也是组合模式里唯一一处“子节点反向依赖父节点”的地方，
  * 除此之外节点之间是纯粹的树形单向关系。
  */
-abstract class AbstractPermission implements PermissionComponent {
+non-sealed abstract class AbstractPermission implements PermissionComponent {
 
     /** 路径回推允许的最大层数。超过它基本可以断定父子关系成环了。 */
     private static final int MAX_PATH_LENGTH = 64;

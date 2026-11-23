@@ -206,7 +206,9 @@ public final class PermissionServiceImpl implements PermissionService {
     @Override
     public PermissionComponent buildPermissionTree() {
         try {
-            return PermissionTreeBuilder.build(permissionDao.findAll());
+            // 走 findAll() 的缓存，不直接打 DAO：建树是 hasPermission 的高频路径，
+            // 每次重新查一遍权限表会让实验二的权限缓存形同虚设。
+            return PermissionTreeBuilder.build(findAll());
         } catch (IllegalStateException e) {
             throw new BusinessException(e.getMessage(), e);
         }
@@ -216,7 +218,7 @@ public final class PermissionServiceImpl implements PermissionService {
     @Override
     public PermissionComponentSafe buildPermissionTreeSafe() {
         try {
-            return PermissionTreeBuilder.buildSafe(permissionDao.findAll());
+            return PermissionTreeBuilder.buildSafe(findAll());
         } catch (IllegalStateException e) {
             throw new BusinessException(e.getMessage(), e);
         }

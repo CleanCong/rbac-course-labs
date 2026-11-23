@@ -20,8 +20,11 @@ import java.util.List;
  *
  * 这段 instanceof 是安全式无法避免的，也是两种模式最本质的差别：
  * 透明式把类型判断从客户端赶到了叶子节点的异常里，安全式把它留在了客户端。
+ *
+ * 接口本身声明为 sealed，只允许 {@link AbstractPermissionSafe} 这一支实现，
+ * 因此组节点内部挂载时可以直接转换，不需要再判断一次体系。
  */
-public interface PermissionComponentSafe {
+public sealed interface PermissionComponentSafe permits AbstractPermissionSafe {
 
     /** 节点标识。组节点是资源名，叶子节点是权限码。 */
     String getPermCode();

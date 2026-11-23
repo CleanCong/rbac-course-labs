@@ -13,7 +13,7 @@ import java.util.List;
  *
  * 两套基类加起来不到四十行，重复的代价小于把类型系统绕晕的代价。
  */
-abstract class AbstractPermissionSafe implements PermissionComponentSafe {
+non-sealed abstract class AbstractPermissionSafe implements PermissionComponentSafe {
 
     /** 路径回推允许的最大层数。与透明式那边同一个道理。 */
     private static final int MAX_PATH_LENGTH = 64;

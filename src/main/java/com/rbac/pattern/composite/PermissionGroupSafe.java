@@ -64,13 +64,11 @@ public final class PermissionGroupSafe extends AbstractPermissionSafe {
     /**
      * 挂子节点。这个方法不在接口上，只对组开放。
      *
-     * 与透明式同理：拒绝 null、拒绝重复、建立父引用。
+     * 与透明式同理：拒绝 null、拒绝重复、建立父引用。同样不需要 instanceof：
+     * PermissionComponentSafe 是 sealed 接口，只允许 AbstractPermissionSafe 这一支实现。
      */
     public void add(PermissionComponentSafe component) {
         Objects.requireNonNull(component, "子节点不能为空");
-        if (!(component instanceof AbstractPermissionSafe)) {
-            throw new IllegalArgumentException("不能挂载不同体系的节点：" + component.getPermCode());
-        }
         if (children.contains(component)) {
             return;
         }
