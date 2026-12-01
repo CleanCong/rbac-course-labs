@@ -20,6 +20,13 @@ public final class SecurityAuditEvent extends AbstractBusinessEvent {
     public static final String RESULT_DENIED = "DENIED";
     /** 未登录或身份缺失。 */
     public static final String RESULT_UNAUTHENTICATED = "UNAUTHENTICATED";
+    /**
+     * 安全检查本身失败：身份查询或权限查询抛了异常。
+     *
+     * 这不是一次正常的拒绝，不能记成 DENIED，否则审计里分不清“这个人没有权限”
+     * 和“权限服务坏了”。处理上仍然是 fail-closed，调用被阻断。
+     */
+    public static final String RESULT_CHECK_FAILED = "CHECK_FAILED";
 
     /** 构造一条安全审计事件。 */
     public SecurityAuditEvent(Object source, Long operatorId, String operatorName,

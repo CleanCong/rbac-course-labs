@@ -1,17 +1,28 @@
 package com.rbac;
 
+import com.rbac.event.BusinessEvent;
 import com.rbac.event.EventTypes;
+import com.rbac.model.User;
+import com.rbac.model.UserStatus;
+import com.rbac.pattern.observer.BusinessEventSubject;
 import com.rbac.security.PermissionCodes;
 import com.rbac.security.PermissionMapping;
 import com.rbac.security.annotation.RequiresPermission;
 import com.rbac.security.audit.SecurityAuditEvent;
 import com.rbac.security.exception.AuthenticationRequiredException;
+import com.rbac.security.proxy.PermissionCheckSupport;
 import com.rbac.security.secured.SecuredPermissionService;
 import com.rbac.security.secured.SecuredRoleService;
 import com.rbac.security.secured.SecuredUserService;
+import com.rbac.service.UserService;
 import com.rbac.service.exception.PermissionDeniedException;
+import com.rbac.service.support.Operator;
+import com.rbac.service.support.OperatorContext;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 注解与映射一致性校验。
@@ -67,6 +78,45 @@ public final class AnnotationProxyTest {
         check("未登录操作人为 anonymous", "anonymous".equals(event.getOperatorName()));
         check("事件详情带 result", SecurityAuditEvent.RESULT_UNAUTHENTICATED
                 .equals(event.getDetails().get("result")));
+
+        // 权限查询抛异常：必须 fail-closed，并且留下 CHECK_FAILED，而不是记成 DENIED
+        User active = User.forRegistration("stub_user", "pass1234", "stub@example.com");
+        active.setId(9L);
+        active.setStatus(UserStatus.ENABLED);
+        UserService failing = (UserService) Proxy.newProxyInstance(
+                UserService.class.getClassLoader(),
+                new Class<?>[]{UserService.class},
+                (proxyObject, invoked, invocationArgs) -> {
+                    if ("findById".equals(invoked.getName())) {
+                        return active;
+                    }
+                    if ("getUserPermissionCodes".equals(invoked.getName())) {
+                        throw new IllegalStateException("模拟权限查询故障");
+                    }
+                    throw new UnsupportedOperationException(invoked.getName());
+                });
+
+        List<BusinessEvent> captured = new ArrayList<>();
+        BusinessEventSubject subject = new BusinessEventSubject();
+        subject.registerListener(captured::add);
+        PermissionCheckSupport support = new PermissionCheckSupport(failing, subject);
+
+        boolean blocked = OperatorContext.runAs(new Operator(9L, "stub_user"), () -> {
+            try {
+                support.checkPermission("UserService.findById", PermissionCodes.USER_READ);
+                return false;
+            } catch (PermissionDeniedException e) {
+                return true;
+            }
+        });
+        check("权限查询异常时 fail-closed", blocked);
+        check("异常分支产生 CHECK_FAILED 审计", captured.stream().anyMatch(e ->
+                e.getDetails() != null
+                        && SecurityAuditEvent.RESULT_CHECK_FAILED.equals(e.getDetails().get("result"))));
+        check("CHECK_FAILED 带端点与异常类型", captured.stream().anyMatch(e ->
+                e.getDetails() != null
+                        && "UserService.findById".equals(e.getDetails().get("endpoint"))
+                        && String.valueOf(e.getDetails().get("detail")).contains("IllegalStateException")));
 
         System.out.println(failed == 0 ? "\n全部通过" : "\n失败 " + failed + " 项");
         if (failed > 0) {

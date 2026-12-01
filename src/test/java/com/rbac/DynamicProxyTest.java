@@ -8,6 +8,7 @@ import com.rbac.pattern.observer.EventSubject;
 import com.rbac.security.proxy.DynamicPermissionProxyFactory;
 import com.rbac.security.proxy.PermissionCheckSupport;
 import com.rbac.security.secured.SecuredPermissionService;
+import com.rbac.security.secured.SecuredRoleService;
 import com.rbac.security.secured.SecuredUserService;
 import com.rbac.service.PermissionService;
 import com.rbac.service.RoleService;
@@ -117,6 +118,38 @@ public final class DynamicProxyTest {
                 check("guest 建树被拒绝", true);
             }
         });
+
+        OperatorContext.runAs(admin, () -> {
+            dynamicPermission.buildPermissionTreeSafe();
+            check("动态代理可覆盖 buildPermissionTreeSafe", true);
+        });
+        OperatorContext.runAs(guestOperator, () -> {
+            try {
+                dynamicPermission.buildPermissionTreeSafe();
+                check("guest 不应建安全式树", false);
+            } catch (PermissionDeniedException e) {
+                check("guest 建安全式树被拒绝", true);
+            }
+        });
+
+        // 角色服务也交给动态代理，验证的不只是 UserService 一个接口
+        SecuredRoleService dynamicRole = DynamicPermissionProxyFactory.createProxy(
+                SecuredRoleService.class, realRole, support);
+        OperatorContext.runAs(admin, () ->
+                dynamicRole.createRole(new Role("DYN_SECURED_ROLE", "动态代理角色")));
+        check("admin 通过动态角色代理建角色",
+                OperatorContext.runAs(admin, () -> realRole.findByRoleName("DYN_SECURED_ROLE") != null));
+
+        OperatorContext.runAs(guestOperator, () -> {
+            try {
+                dynamicRole.createRole(new Role("DYN_GUEST_ROLE", "不应创建"));
+                check("guest 不应通过动态角色代理建角色", false);
+            } catch (PermissionDeniedException e) {
+                check("guest 动态角色代理被拒绝", true);
+            }
+        });
+        check("被拒绝时角色没有落库",
+                OperatorContext.runAs(admin, () -> realRole.findByRoleName("DYN_GUEST_ROLE") == null));
     }
 
     private static void check(String name, boolean ok) {

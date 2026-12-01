@@ -1,11 +1,13 @@
 package com.rbac.security.proxy;
 
+import com.rbac.model.User;
 import com.rbac.pattern.observer.EventSubject;
 import com.rbac.security.PermissionMapping;
 import com.rbac.security.audit.SecurityAuditEvent;
 import com.rbac.security.exception.AuthenticationRequiredException;
 import com.rbac.service.UserService;
 import com.rbac.service.exception.PermissionDeniedException;
+import com.rbac.service.exception.UserNotFoundException;
 import com.rbac.service.support.Operator;
 import com.rbac.service.support.OperatorContext;
 
@@ -21,8 +23,12 @@ import java.util.logging.Logger;
  * 如果传的是代理，getUserPermissionCodes 又会触发一次权限检查，形成递归；
  * 如果它要求 user:read，还会变成“检查权限前先检查权限”。
  *
- * 校验顺序固定为：取身份 → 未登录直接拒绝 → 查权限集合 → 判断 → 发布审计 → 放行/抛异常。
+ * 校验顺序固定为：取身份 → 未登录直接拒绝 → 回库确认身份仍然有效 →
+ * 查权限集合 → 判断 → 发布审计 → 放行/抛异常。
  * 审计在真实业务方法之前发布，拒绝的请求不会先执行业务再报错。
+ *
+ * 身份确认这一层刻意不做缓存。请求可能带着一个已经被禁用、甚至已经被删掉的用户 id
+ * 进来，每次受保护调用都回库问一次；缓存一加，就又会出现“禁用之后还能用一会儿”的窗口。
  */
 public final class PermissionCheckSupport {
 
@@ -65,11 +71,39 @@ public final class PermissionCheckSupport {
         }
 
         Set<String> permissions;
+        User current;
+        try {
+            current = permissionQueryService.findById(operator.getId());
+        } catch (UserNotFoundException e) {
+            // 上下文里的 id 在库里已经不存在了。删号之后旧会话不能继续用。
+            publish(endpoint, requiredPermission, SecurityAuditEvent.RESULT_UNAUTHENTICATED,
+                    "身份已失效：用户不存在", operator.getId(), operator.getName());
+            throw new AuthenticationRequiredException("身份已失效，请重新登录：" + endpoint);
+        } catch (RuntimeException e) {
+            // 身份查询本身失败，和“查不到人”不是一回事，单记 CHECK_FAILED
+            LOG.log(Level.WARNING, "身份校验失败，阻断访问：" + endpoint, e);
+            publish(endpoint, requiredPermission, SecurityAuditEvent.RESULT_CHECK_FAILED,
+                    "身份校验失败：" + e.getClass().getSimpleName(),
+                    operator.getId(), operator.getName());
+            throw new PermissionDeniedException("权限校验失败，请稍后重试");
+        }
+        if (!current.isEnabled()) {
+            publish(endpoint, requiredPermission, SecurityAuditEvent.RESULT_UNAUTHENTICATED,
+                    "身份已失效：账号已被禁用", operator.getId(), operator.getName());
+            throw new AuthenticationRequiredException("账号已被禁用，无法访问：" + endpoint);
+        }
+
         try {
             permissions = permissionQueryService.getUserPermissionCodes(operator.getId());
         } catch (RuntimeException e) {
             // 权限查询失败属于安全检查基础设施故障，不能记成 DENIED，也不能放行。
+            // 发布一条 CHECK_FAILED：审计能区分“没有权限”和“权限服务坏了”。
+            // 注意：如果故障就是数据库整体不可用，审计落库同样会失败，
+            // 这时只能靠控制台监听器与这条 warning 日志兜底。
             LOG.log(Level.WARNING, "权限查询失败，阻断访问：" + endpoint, e);
+            publish(endpoint, requiredPermission, SecurityAuditEvent.RESULT_CHECK_FAILED,
+                    "权限查询失败：" + e.getClass().getSimpleName(),
+                    operator.getId(), operator.getName());
             throw new PermissionDeniedException("权限校验失败，请稍后重试");
         }
 

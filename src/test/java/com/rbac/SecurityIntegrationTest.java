@@ -10,6 +10,7 @@ import com.rbac.model.Role;
 import com.rbac.model.User;
 import com.rbac.pattern.observer.EventSubject;
 import com.rbac.security.audit.SecurityAuditEvent;
+import com.rbac.security.exception.AuthenticationRequiredException;
 import com.rbac.security.proxy.PermissionCheckSupport;
 import com.rbac.security.proxy.UserPermissionCheckProxy;
 import com.rbac.service.PermissionService;
@@ -118,7 +119,40 @@ public final class SecurityIntegrationTest {
             }
         });
 
-        List<AuditLog> logs = auditLogDao.findByType(EventTypes.SECURITY_AUDIT, 100);
+        // 身份有效性：禁用用户之后，旧上下文不能再访问；重新启用后恢复
+        Role readerRole = OperatorContext.runAs(admin,
+                () -> realRole.createRole(new Role("READER", "只读用户")));
+        User reader = OperatorContext.runAs(admin,
+                () -> realUser.register(User.forRegistration("reader", "reader123", "reader@example.com")));
+        OperatorContext.runAs(admin,
+                () -> realUser.assignRolesToUser(reader.getId(), List.of(readerRole.getId())));
+        OperatorContext.runAs(admin, () -> realRole.assignPermissionsToRole(
+                readerRole.getId(), List.of(userRead.getId())));
+        Operator readerOperator = new Operator(reader.getId(), reader.getUsername());
+
+        check("启用状态下的 reader 能查用户",
+                OperatorContext.runAs(readerOperator, () -> proxy.findById(1L) != null));
+
+        OperatorContext.runAs(admin, () -> realUser.disableUser(reader.getId()));
+        OperatorContext.runAs(readerOperator, () -> {
+            try {
+                proxy.findById(1L);
+                check("禁用后旧上下文不应再能访问", false);
+            } catch (AuthenticationRequiredException e) {
+                check("禁用后旧上下文被拒绝", true);
+            }
+        });
+        check("禁用用户的越权尝试有审计", auditLogDao.findByType(EventTypes.SECURITY_AUDIT, 200).stream()
+                .anyMatch(log -> "reader".equals(log.getOperatorName())
+                        && log.getDetails() != null
+                        && log.getDetails().contains("result=" + SecurityAuditEvent.RESULT_UNAUTHENTICATED)
+                        && log.getDetails().contains("账号已被禁用")));
+
+        OperatorContext.runAs(admin, () -> realUser.enableUser(reader.getId()));
+        check("重新启用后恢复访问",
+                OperatorContext.runAs(readerOperator, () -> proxy.findById(1L) != null));
+
+        List<AuditLog> logs = auditLogDao.findByType(EventTypes.SECURITY_AUDIT, 200);
         long allowed = logs.stream().filter(log -> log.getDetails() != null
                 && log.getDetails().contains("result=" + SecurityAuditEvent.RESULT_ALLOWED)).count();
         long denied = logs.stream().filter(log -> log.getDetails() != null
@@ -128,9 +162,11 @@ public final class SecurityIntegrationTest {
         check("审计记录包含 ALLOWED", allowed > 0);
         check("审计记录包含 DENIED", denied > 0);
         check("审计记录包含 UNAUTHENTICATED", unauthenticated > 0);
-        check("未登录审计的操作人为 anonymous", logs.stream()
-                .filter(log -> log.getDetails() != null && log.getDetails().contains("UNAUTHENTICATED"))
-                .allMatch(log -> "anonymous".equals(log.getOperatorName())));
+        List<AuditLog> anonymousLogs = logs.stream()
+                .filter(log -> log.getOperatorId() == null)
+                .toList();
+        check("未登录审计的操作人为 anonymous", !anonymousLogs.isEmpty()
+                && anonymousLogs.stream().allMatch(log -> "anonymous".equals(log.getOperatorName())));
         check("guest 被拒绝的审计带 guest 身份", logs.stream()
                 .filter(log -> log.getDetails() != null && log.getDetails().contains("DENIED"))
                 .anyMatch(log -> "guest".equals(log.getOperatorName())));
