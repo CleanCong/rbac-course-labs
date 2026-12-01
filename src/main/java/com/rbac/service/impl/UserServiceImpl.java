@@ -236,10 +236,17 @@ public final class UserServiceImpl implements UserService {
         }
         user.setCreateTime(existing.getCreateTime());
 
+        // 改资料也能顺手改状态。状态一变，这个人算出来的权限就作废了，
+        // 不清缓存的话，禁用之后还会拿到旧集合，直到下一次授权变更才被动刷新。
+        boolean statusChanged = user.getStatus() != existing.getStatus();
+
         try {
             userDao.update(user);
         } catch (DuplicateKeyException e) {
             throw new BusinessException("用户名或邮箱已被占用", e);
+        }
+        if (statusChanged) {
+            codesCache.remove(id);
         }
         return user;
     }
@@ -362,8 +369,16 @@ public final class UserServiceImpl implements UserService {
     @Override
     public Set<String> getUserPermissionCodes(Long userId) {
         long id = Validators.requireId(userId, "用户主键");
-        if (userDao.findById(id) == null) {
+        User user = userDao.findById(id);
+        if (user == null) {
             throw new UserNotFoundException("用户不存在：" + id);
+        }
+        if (!user.isEnabled()) {
+            // 禁用用户的权限集合按空处理。登录已经被挡住了，这里必须再挡一次：
+            // hasPermission 和权限代理都会直接问这个方法，只挡登录等于只挡了一个入口。
+            // 判断放在缓存之前，否则禁用前算好的那一份会原样返回，等于没改。
+            codesCache.remove(id);
+            return Set.of();
         }
 
         long version = PermissionCache.version();
@@ -511,5 +526,8 @@ public final class UserServiceImpl implements UserService {
         }
         user.setStatus(target);
         userDao.update(user);
+        // 状态变了，这个人之前算出来的权限集合必须作废。禁用后 getUserPermissionCodes
+        // 会直接返回空集，但缓存里那一份不清掉，重新启用时会先读到旧的。
+        codesCache.remove(id);
     }
 }

@@ -144,6 +144,22 @@ public final class CacheTest {
         // 删角色也会影响
         userService.assignRolesToUser(saved.getId(), List.of(role.getId()));
         check("换回来之后恢复 14 条", userService.getUserPermissionCodes(saved.getId()).size() == 14);
+
+        // 禁用用户：角色还启用着，但这个人必须立刻没有权限
+        userService.disableUser(saved.getId());
+        check("禁用用户后立刻清空", userService.getUserPermissionCodes(saved.getId()).isEmpty());
+        userService.enableUser(saved.getId());
+        check("启用用户后恢复 14 条", userService.getUserPermissionCodes(saved.getId()).size() == 14);
+
+        // updateUser 也能改状态，同一条缓存规则不能只在 disableUser 上生效
+        User patch = userService.findById(saved.getId());
+        patch.setStatus(UserStatus.DISABLED);
+        userService.updateUser(patch);
+        check("改资料时禁用也清空权限", userService.getUserPermissionCodes(saved.getId()).isEmpty());
+        patch.setStatus(UserStatus.ENABLED);
+        userService.updateUser(patch);
+        check("改资料时启用恢复权限", userService.getUserPermissionCodes(saved.getId()).size() == 14);
+
         roleService.deleteRole(role.getId());
         check("删角色后立刻清空", userService.getUserPermissionCodes(saved.getId()).isEmpty());
     }
