@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 980" width="1700" height="980">
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse">
+      <path d="M1,1 L11,6 L1,11" fill="none" stroke="#1f2937" stroke-width="1.4" stroke-linecap="round"/>
+    </marker>
+  </defs>
+  <style>
+    .head { fill: #eef4fb; stroke: #2f5d8a; stroke-width: 1.2; }
+    .proxy { fill: #eef7f1; stroke: #2f7d5b; stroke-width: 1.2; }
+    .actor { font: 600 14px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #111827; }
+    .life { stroke: #9ca3af; stroke-width: 1; stroke-dasharray: 6 6; }
+    .call { stroke: #1f2937; stroke-width: 1.4; fill: none; }
+    .ret { stroke: #6b7280; stroke-width: 1.2; fill: none; stroke-dasharray: 6 5; }
+    .bar { fill: #dbeafe; stroke: #2f5d8a; stroke-width: 1; }
+    .msg { font: 12px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #1f2937; }
+    .small { font: 11px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #4b5563; }
+    .note { fill: #fffbeb; stroke: #b45309; stroke-width: 1; }
+  </style>
+
+  <text x="50" y="32" font-family="Microsoft YaHei, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#111827">实验五 动态代理时序图</text>
+  <text x="50" y="54" class="small">JDK Proxy + InvocationHandler；以 SecuredUserService.register() 为例</text>
+
+  <rect x="40" y="80" width="120" height="46" rx="3" class="head"/>
+  <text x="100" y="108" text-anchor="middle" class="actor">Client</text>
+  <rect x="280" y="80" width="120" height="46" rx="3" class="proxy"/>
+  <text x="340" y="108" text-anchor="middle" class="actor">LoggingProxy</text>
+  <rect x="520" y="80" width="200" height="46" rx="3" class="proxy"/>
+  <text x="620" y="108" text-anchor="middle" class="actor">PermissionInvocationHandler</text>
+  <rect x="840" y="80" width="200" height="46" rx="3" class="proxy"/>
+  <text x="940" y="108" text-anchor="middle" class="actor">PermissionCheckSupport</text>
+  <rect x="1180" y="80" width="160" height="46" rx="3" class="head"/>
+  <text x="1260" y="108" text-anchor="middle" class="actor">UserServiceImpl</text>
+  <rect x="1460" y="80" width="160" height="46" rx="3" class="head"/>
+  <text x="1540" y="108" text-anchor="middle" class="actor">EventSubject</text>
+
+  <line x1="100" y1="126" x2="100" y2="920" class="life"/>
+  <line x1="340" y1="126" x2="340" y2="920" class="life"/>
+  <line x1="620" y1="126" x2="620" y2="920" class="life"/>
+  <line x1="940" y1="126" x2="940" y2="920" class="life"/>
+  <line x1="1260" y1="126" x2="1260" y2="920" class="life"/>
+  <line x1="1540" y1="126" x2="1540" y2="920" class="life"/>
+
+  <rect x="333" y="150" width="14" height="700" class="bar"/>
+  <rect x="613" y="210" width="14" height="620" class="bar"/>
+  <rect x="933" y="330" width="14" height="270" class="bar"/>
+  <rect x="1253" y="390" width="14" height="330" class="bar"/>
+  <rect x="1533" y="510" width="14" height="40" class="bar"/>
+
+  <line x1="100" y1="160" x2="333" y2="160" class="call" marker-end="url(#arrow)"/>
+  <text x="115" y="152" class="msg">register(adminUser)</text>
+
+  <line x1="340" y1="220" x2="613" y2="220" class="call" marker-end="url(#arrow)"/>
+  <text x="355" y="212" class="msg">invoke(proxy, register, args)</text>
+
+  <path d="M620,270 L680,270 L680,290 L622,290" class="call" marker-end="url(#arrow)"/>
+  <text x="690" y="276" class="small">读 @RequiresPermission</text>
+  <text x="690" y="294" class="small">与 PermissionMapping 比对</text>
+
+  <line x1="620" y1="340" x2="933" y2="340" class="call" marker-end="url(#arrow)"/>
+  <text x="635" y="332" class="msg">checkPermission("UserService.register", "user:add")</text>
+
+  <line x1="940" y1="400" x2="1253" y2="400" class="call" marker-end="url(#arrow)"/>
+  <text x="955" y="392" class="msg">getUserPermissionCodes(adminId)</text>
+
+  <path d="M940,450 L1000,450 L1000,470 L942,470" class="call" marker-end="url(#arrow)"/>
+  <text x="1010" y="464" class="small">contains("user:add")</text>
+
+  <line x1="940" y1="510" x2="1533" y2="510" class="call" marker-end="url(#arrow)"/>
+  <text x="955" y="502" class="msg">notifyListeners(SecurityAuditEvent)</text>
+  <text x="955" y="520" class="small">result = ALLOWED</text>
+
+  <line x1="933" y1="570" x2="627" y2="570" class="ret" marker-end="url(#arrow)"/>
+  <text x="720" y="562" class="small">校验通过</text>
+
+  <path d="M620,620 L680,620 L680,640 L622,640" class="call" marker-end="url(#arrow)"/>
+  <text x="690" y="626" class="small">target.getClass().getMethod(...)</text>
+  <text x="690" y="644" class="small">真实对象不是 Secured 实例</text>
+
+  <line x1="620" y1="690" x2="1253" y2="690" class="call" marker-end="url(#arrow)"/>
+  <text x="635" y="682" class="msg">targetMethod.invoke(target, args)</text>
+
+  <line x1="1253" y1="750" x2="627" y2="750" class="ret" marker-end="url(#arrow)"/>
+  <text x="830" y="742" class="small">返回 User / 抛 InvocationTargetException</text>
+
+  <line x1="613" y1="810" x2="347" y2="810" class="ret" marker-end="url(#arrow)"/>
+  <text x="420" y="802" class="small">返回 User / 原始业务异常</text>
+
+  <line x1="333" y1="870" x2="107" y2="870" class="ret" marker-end="url(#arrow)"/>
+  <text x="150" y="862" class="msg">返回 User</text>
+
+  <rect x="80" y="910" width="1160" height="56" rx="4" class="note"/>
+  <text x="98" y="933" class="small">Handler 必须拆 InvocationTargetException，把 getCause() 原样抛出，否则实验三的 BusinessException 会被反射异常替换。</text>
+  <text x="98" y="953" class="small">拒绝时 checkPermission 抛异常，第 690 步不会发生；未登录抛 AuthenticationRequiredException（PermissionDeniedException 子类）。</text>
+</svg>

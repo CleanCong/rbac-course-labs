@@ -29,6 +29,14 @@ public final class EventTypes {
     /** 用户的角色被整体清空。 */
     public static final String ROLE_REVOKE = "ROLE_REVOKE";
 
+    /**
+     * 安全审计：API 访问的允许、拒绝或未认证。
+     *
+     * 具体结果放在 details.result 里，不再拆成多个事件类型。这样
+     * audit_log.findByType("SECURITY_AUDIT") 一次就能拿到全部安全记录。
+     */
+    public static final String SECURITY_AUDIT = "SECURITY_AUDIT";
+
     /** 常量类，不需要实例。 */
     private EventTypes() {
     }

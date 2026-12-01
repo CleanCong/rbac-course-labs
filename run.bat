@@ -10,8 +10,9 @@ rem  run.bat service            lab3 business demo, family from db.current
 rem  run.bat service sqlite     lab3 business demo, force SQLite
 rem  run.bat composite          lab2 composite pattern client comparison
 rem  run.bat monitor            lab4 business event notification demo
+rem  run.bat security           lab5 API security and proxy demo
 rem
-rem  Only "demo", "service", "composite" and "monitor" are read as program names;
+rem  Only "demo", "service", "composite", "monitor" and "security" are read as program names;
 rem  anything else is treated as a family, so the old "run.bat sqlite" still works.
 rem
 rem  Requires JDK 17+. Maven is used when available; if it is absent,
@@ -34,6 +35,7 @@ if /i "%PROG%"=="demo" goto PROGRAM_READY
 if /i "%PROG%"=="service" goto PROGRAM_READY
 if /i "%PROG%"=="composite" goto PROGRAM_READY
 if /i "%PROG%"=="monitor" goto PROGRAM_READY
+if /i "%PROG%"=="security" goto PROGRAM_READY
 
 rem First argument is not a program name, so treat it as a family.
 set "FAMILY=%~1"
@@ -45,6 +47,9 @@ if /i "%PROG%"=="service" (
     if /i "%FAMILY%"=="all" set "FAMILY="
 )
 if /i "%PROG%"=="monitor" (
+    if /i "%FAMILY%"=="all" set "FAMILY="
+)
+if /i "%PROG%"=="security" (
     if /i "%FAMILY%"=="all" set "FAMILY="
 )
 
@@ -74,6 +79,7 @@ rem ---- run ----
 if /i "%PROG%"=="composite" goto RUN_COMPOSITE
 if /i "%PROG%"=="service" goto RUN_SERVICE
 if /i "%PROG%"=="monitor" goto RUN_MONITOR
+if /i "%PROG%"=="security" goto RUN_SECURITY
 
 if "%FAMILY%"=="" goto RUN_DEMO_DEFAULT
 if /i "%FAMILY%"=="all" goto RUN_DEMO_DEFAULT
@@ -112,6 +118,16 @@ if "%FAMILY%"=="" (
 )
 goto REPORT
 
+:RUN_SECURITY
+if "%FAMILY%"=="" (
+    echo [2/2] Running lab5 API security demo with db.current from db.properties ...
+    java -cp "%CP%" com.rbac.demo.SecurityClient
+) else (
+    echo [2/2] Running lab5 API security demo on family: %FAMILY%
+    java -cp "%CP%" com.rbac.demo.SecurityClient %FAMILY%
+)
+goto REPORT
+
 :REPORT
 set "CODE=%ERRORLEVEL%"
 echo.
@@ -122,5 +138,6 @@ if "%CODE%"=="0" (
     echo          If a database is unreachable, try: run.bat sqlite
     echo          For the business demo: run.bat service sqlite
     echo          For the event demo: run.bat monitor sqlite
+    echo          For the security demo: run.bat security sqlite
 )
 exit /b %CODE%

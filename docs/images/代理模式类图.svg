@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
+  <defs>
+    <marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse">
+      <path d="M1,1 L11,6 L1,11 Z" fill="#ffffff" stroke="#374151" stroke-width="1"/>
+    </marker>
+    <marker id="open" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse">
+      <path d="M2,2 L10,6 L2,10" fill="none" stroke="#374151" stroke-width="1.2" stroke-linecap="round"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #ffffff; stroke: #374151; stroke-width: 1.2; }
+    .iface { fill: #eef4fb; stroke: #2f5d8a; stroke-width: 1.2; }
+    .proxy { fill: #eef7f1; stroke: #2f7d5b; stroke-width: 1.2; }
+    .sec { fill: #f8f4e8; stroke: #8a6d3b; stroke-width: 1.2; }
+    .title { font: 600 15px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #111827; }
+    .stereo { font: 12px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #4b5563; }
+    .member { font: 12px Consolas, "Courier New", monospace; fill: #374151; }
+    .rel { fill: none; stroke: #374151; stroke-width: 1.3; }
+    .dash { stroke-dasharray: 7 5; }
+    .label { font: 12px "Microsoft YaHei", "Segoe UI", sans-serif; fill: #4b5563; }
+  </style>
+
+  <text x="40" y="28" class="title">实验五 代理模式类图</text>
+
+  <rect x="40" y="40" width="180" height="60" rx="2" class="box"/>
+  <text x="58" y="66" class="title">SecurityClient</text>
+  <text x="58" y="86" class="member">+main()</text>
+
+  <rect x="40" y="160" width="220" height="70" rx="2" class="proxy"/>
+  <text x="58" y="186" class="title">LoggingProxy</text>
+  <text x="58" y="208" class="member">+create(interface, target)</text>
+
+  <rect x="40" y="300" width="280" height="110" rx="2" class="proxy"/>
+  <text x="58" y="326" class="title">UserPermissionCheckProxy</text>
+  <text x="58" y="350" class="member">-target: UserService</text>
+  <text x="58" y="370" class="member">-support: PermissionCheckSupport</text>
+  <text x="58" y="392" class="member">+register() / findById() ...</text>
+
+  <rect x="40" y="500" width="260" height="100" rx="2" class="box"/>
+  <text x="58" y="526" class="title">UserServiceImpl</text>
+  <text x="58" y="550" class="member">真实业务对象</text>
+  <text x="58" y="572" class="member">不实现 Secured 接口</text>
+
+  <rect x="400" y="40" width="320" height="170" rx="2" class="iface"/>
+  <text x="418" y="66" class="stereo">«interface»</text>
+  <text x="418" y="90" class="title">UserService</text>
+  <text x="418" y="116" class="member">+register(User): User</text>
+  <text x="418" y="136" class="member">+login(String, String): User</text>
+  <text x="418" y="156" class="member">+findById(Long): User</text>
+  <text x="418" y="176" class="member">+getUserPermissionCodes(Long): Set</text>
+  <text x="418" y="196" class="member">...（RoleService 同构）</text>
+
+  <rect x="400" y="260" width="320" height="90" rx="2" class="sec"/>
+  <text x="418" y="286" class="stereo">«interface» 注解声明</text>
+  <text x="418" y="310" class="title">SecuredUserService</text>
+  <text x="418" y="334" class="member">@RequiresPermission(...)</text>
+
+  <rect x="760" y="300" width="320" height="160" rx="2" class="proxy"/>
+  <text x="778" y="326" class="title">PermissionCheckSupport</text>
+  <text x="778" y="350" class="member">-permissionQueryService: UserService</text>
+  <text x="778" y="370" class="member">-eventSubject: EventSubject</text>
+  <text x="778" y="394" class="member">+check(service, method)</text>
+  <text x="778" y="414" class="member">+checkPermission(endpoint, code)</text>
+  <text x="778" y="438" class="member">要求真实对象，不能是代理</text>
+
+  <rect x="760" y="520" width="300" height="100" rx="2" class="iface"/>
+  <text x="778" y="546" class="title">PermissionMapping</text>
+  <text x="778" y="570" class="member">+required(service, method)</text>
+  <text x="778" y="590" class="member">+lookup(service, method)</text>
+  <text x="778" y="610" class="member">+serviceName(Class)</text>
+
+  <rect x="1160" y="300" width="240" height="100" rx="2" class="iface"/>
+  <text x="1178" y="326" class="stereo">«interface»</text>
+  <text x="1178" y="350" class="title">EventSubject</text>
+  <text x="1178" y="376" class="member">+notifyListeners(BusinessEvent)</text>
+
+  <rect x="1160" y="480" width="260" height="100" rx="2" class="proxy"/>
+  <text x="1178" y="506" class="title">AuditLogListener</text>
+  <text x="1178" y="530" class="member">+onEvent(SecurityAuditEvent)</text>
+  <text x="1178" y="552" class="member">写 audit_log</text>
+
+  <rect x="760" y="40" width="320" height="90" rx="2" class="proxy"/>
+  <text x="778" y="66" class="title">DynamicPermissionProxyFactory</text>
+  <text x="778" y="90" class="member">+createProxy(Class, Object, support)</text>
+  <text x="778" y="112" class="member">JDK Proxy + InvocationHandler</text>
+
+  <rect x="1160" y="40" width="320" height="100" rx="2" class="proxy"/>
+  <text x="1178" y="66" class="title">PermissionInvocationHandler</text>
+  <text x="1178" y="90" class="member">读注解 / 查映射 / 校验</text>
+  <text x="1178" y="112" class="member">target.getClass().getMethod(...)</text>
+  <text x="1178" y="132" class="member">拆 InvocationTargetException</text>
+
+  <line x1="130" y1="100" x2="130" y2="158" class="rel" marker-end="url(#open)"/>
+  <line x1="130" y1="230" x2="130" y2="298" class="rel" marker-end="url(#open)"/>
+  <path d="M180,300 L180,245 L365,245 L365,120 L398,120" class="rel dash" marker-end="url(#tri)"/>
+  <path d="M170,500 L330,500 L330,190 L398,190" class="rel dash" marker-end="url(#tri)"/>
+  <line x1="180" y1="410" x2="180" y2="498" class="rel" marker-end="url(#open)"/>
+  <text x="192" y="458" class="label">委托</text>
+  <line x1="320" y1="350" x2="758" y2="350" class="rel" marker-end="url(#open)"/>
+  <text x="480" y="342" class="label">权限校验</text>
+  <line x1="760" y1="430" x2="302" y2="552" class="rel" marker-end="url(#open)"/>
+  <text x="470" y="500" class="label">查权限（真实对象）</text>
+  <line x1="1080" y1="350" x2="1158" y2="350" class="rel" marker-end="url(#open)"/>
+  <text x="1090" y="342" class="label">发布审计</text>
+  <line x1="1280" y1="400" x2="1280" y2="478" class="rel" marker-end="url(#open)"/>
+  <line x1="560" y1="260" x2="560" y2="212" class="rel dash" marker-end="url(#tri)"/>
+  <text x="570" y="242" class="label">继承</text>
+  <line x1="920" y1="130" x2="760" y2="258" class="rel dash" marker-end="url(#open)"/>
+  <text x="800" y="190" class="label">生成代理</text>
+  <line x1="1320" y1="140" x2="1000" y2="298" class="rel dash" marker-end="url(#open)"/>
+  <text x="1120" y="230" class="label">校验</text>
+  <line x1="910" y1="520" x2="910" y2="462" class="rel dash" marker-end="url(#open)"/>
+  <text x="920" y="500" class="label">查映射</text>
+
+  <text x="40" y="650" class="label">RoleService / RolePermissionCheckProxy 与 User 侧同构；PermissionService.buildPermissionTree 走动态代理。</text>
+</svg>

@@ -91,7 +91,7 @@ public final class InheritanceTest {
         check("含另一个分支的 role:assign", codes.contains("role:assign"));
         check("含 perm 分支的 perm:read", codes.contains("perm:read"));
         check("含最容易漏掉的 user:delete", codes.contains("user:delete"));
-        check("数量为 13（种子数据里没有拒绝记录）", codes.size() == 13);
+        check("数量为 15（种子数据里没有拒绝记录）", codes.size() == 15);
     }
 
     /**
@@ -125,16 +125,16 @@ public final class InheritanceTest {
         Role role = roleService.createRole(new Role("IVY_ROLE", "验证继承用"));
         userService.assignRolesToUser(saved.getId(), List.of(role.getId()));
 
-        // 只授 system，13 条全有
+        // 只授 system，15 条全有
         roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()));
         Set<String> inherited = userService.getUserPermissionCodes(saved.getId());
-        check("只授 system 时拿到 13 条", inherited.size() == 13);
+        check("只授 system 时拿到 15 条", inherited.size() == 15);
         check("含 user:delete", inherited.contains("user:delete"));
 
-        // 授 system 的同时明确拒绝 user:delete，剩 12 条
+        // 授 system 的同时明确拒绝 user:delete，剩 14 条
         roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()), List.of(deleteUser.getId()));
         Set<String> denied = userService.getUserPermissionCodes(saved.getId());
-        check("拒绝 user:delete 后剩 12 条", denied.size() == 12);
+        check("拒绝 user:delete 后剩 14 条", denied.size() == 14);
         check("user:delete 被切掉", !denied.contains("user:delete"));
         check("同分支的其他权限不受影响", denied.contains("user:read") && denied.contains("user:add"));
 
@@ -147,7 +147,7 @@ public final class InheritanceTest {
         userService.assignRolesToUser(saved.getId(), bothRoles);
         Set<String> stillDenied = userService.getUserPermissionCodes(saved.getId());
         check("另一个角色授予也绕不过拒绝", !stillDenied.contains("user:delete"));
-        check("总数仍是 12", stillDenied.size() == 12);
+        check("总数仍是 14", stillDenied.size() == 14);
 
         // 拒绝一个组等于拒绝整支
         Permission userGroup = permissionDao.findByPermCode("user");
@@ -161,7 +161,7 @@ public final class InheritanceTest {
         // 撤掉拒绝，回到全部授予
         roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()));
         userService.assignRolesToUser(saved.getId(), List.of(role.getId()));
-        check("撤掉拒绝后恢复 13 条", userService.getUserPermissionCodes(saved.getId()).size() == 13);
+        check("撤掉拒绝后恢复 15 条", userService.getUserPermissionCodes(saved.getId()).size() == 15);
     }
 
     /** 向上补祖先：有叶子就要把路径上的组和根都补出来，供菜单渲染使用。 */

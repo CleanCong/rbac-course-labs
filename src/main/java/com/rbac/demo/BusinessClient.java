@@ -239,7 +239,7 @@ public final class BusinessClient {
         roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()));
         Set<String> expanded = userService.getUserPermissionCodes(user.getId());
         value("授予 system 后展开", expanded);
-        check("授予一个组换回 13 条", expanded.size() == 13);
+        check("授予一个组换回 15 条", expanded.size() == 15);
         check("深层叶子被带出来", expanded.contains("user:add") && expanded.contains("perm:assign"));
 
         // 在授予组的同时明确拒绝一条，模拟界面上把某个子节点点掉
@@ -247,7 +247,7 @@ public final class BusinessClient {
                 List.of(deleteUser.getId()));
         Set<String> denied = userService.getUserPermissionCodes(user.getId());
         value("拒绝 user:delete 后", denied);
-        check("拒绝后剩 12 条", denied.size() == 12);
+        check("拒绝后剩 14 条", denied.size() == 14);
         check("被拒绝的那条不在集合里", !denied.contains("user:delete"));
         check("同分支其他权限不受影响", denied.contains("user:read") && denied.contains("user:update"));
     }
@@ -263,7 +263,7 @@ public final class BusinessClient {
         System.out.println("  6. 权限树构建与校验");
         PermissionComponent root = permissionService.buildPermissionTree();
         value("树结构", describeTree(root));
-        check("节点数为 13（1 根 + 3 资源 + 9 权限）", root.collectCodes().size() == 13);
+        check("节点数为 15（1 根 + 3 资源 + 11 权限）", root.collectCodes().size() == 15);
         check("能校验到叶子 user:add", permissionService.checkPermission("user:add", root));
         check("能校验到分组 user", permissionService.checkPermission("user", root));
         check("不存在的码返回 false", !permissionService.checkPermission("user:drop", root));

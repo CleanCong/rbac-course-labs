@@ -68,7 +68,7 @@ public final class CacheTest {
         List<Permission> first = service.findAll();
         List<Permission> second = service.findAll();
         check("连续两次查询返回同一个对象（缓存命中）", first == second);
-        check("内容与种子一致（13 条）", first.size() == 13);
+        check("内容与种子一致（15 条）", first.size() == 15);
 
         Permission extra = new Permission();
         extra.setPermCode("audit:read");
@@ -85,7 +85,7 @@ public final class CacheTest {
 
         service.deletePermission(extra.getId());
         List<Permission> afterDelete = service.findAll();
-        check("删除之后缓存也作废", afterDelete != afterCreate && afterDelete.size() == 13);
+        check("删除之后缓存也作废", afterDelete != afterCreate && afterDelete.size() == 15);
 
         // 移动节点同样会让结构变化，缓存里的 parent_id 必须是新的
         Permission audit = service.findByPermCode("audit");
@@ -119,7 +119,7 @@ public final class CacheTest {
         Permission system = permissionService.findByPermCode("system");
         roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()));
         Set<String> granted = userService.getUserPermissionCodes(saved.getId());
-        check("授权后立刻看到 13 条", granted.size() == 13);
+        check("授权后立刻看到 15 条", granted.size() == 15);
         check("确实换了一份新结果", granted != empty);
 
         // 拒绝一条，同样要立刻生效
@@ -127,13 +127,13 @@ public final class CacheTest {
         roleService.assignPermissionsToRole(role.getId(), List.of(system.getId()),
                 List.of(deleteUser.getId()));
         Set<String> denied = userService.getUserPermissionCodes(saved.getId());
-        check("拒绝后立刻少一条", denied.size() == 12 && !denied.contains("user:delete"));
+        check("拒绝后立刻少一条", denied.size() == 14 && !denied.contains("user:delete"));
 
         // 禁用角色，这个用户的权限应该整体清空
         roleService.disableRole(role.getId());
         check("禁用角色后立刻清空", userService.getUserPermissionCodes(saved.getId()).isEmpty());
         roleService.enableRole(role.getId());
-        check("启用角色后立刻恢复", userService.getUserPermissionCodes(saved.getId()).size() == 12);
+        check("启用角色后立刻恢复", userService.getUserPermissionCodes(saved.getId()).size() == 14);
 
         // 换一个角色，答案跟着换
         Role other = roleService.createRole(new Role("LUNA_BACKUP", "对照组"));
@@ -143,7 +143,7 @@ public final class CacheTest {
 
         // 删角色也会影响
         userService.assignRolesToUser(saved.getId(), List.of(role.getId()));
-        check("换回来之后恢复 12 条", userService.getUserPermissionCodes(saved.getId()).size() == 12);
+        check("换回来之后恢复 14 条", userService.getUserPermissionCodes(saved.getId()).size() == 14);
         roleService.deleteRole(role.getId());
         check("删角色后立刻清空", userService.getUserPermissionCodes(saved.getId()).isEmpty());
     }

@@ -371,7 +371,7 @@ public final class ServiceIntegrationTest {
         section("权限树");
 
         PermissionComponent root = permissionService.buildPermissionTree();
-        check("节点总数为 13（1 根 + 3 资源组 + 9 叶子）", root.collectCodes().size() == 13);
+        check("节点总数为 15（1 根 + 3 资源组 + 11 叶子）", root.collectCodes().size() == 15);
         // 根节点现在是数据里真实存在的 system，不再是内存里拼出来的虚拟 root
         check("根节点标识为 system", "system".equals(root.getPermCode()));
         check("能校验到叶子 user:add", permissionService.checkPermission("user:add", root));

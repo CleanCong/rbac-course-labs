@@ -254,7 +254,7 @@ INSERT INTO roles (id, role_name, description, create_time) VALUES
 (2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
 (3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
--- 7.3 权限（13 条：1 个根 + 3 个资源组 + 9 个叶子，组成三层树）
+-- 7.3 权限（15 条：1 个根 + 3 个资源组 + 11 个叶子，组成三层树）
 -- 组节点的 action 统一填 *，表示“整组”，不需要具体动作；叶子节点的 code 仍然是 resource:action
 -- override_parent 是权限定义层面的标记：标为 1 的节点不参与继承，只能被单独授予。
 -- 种子数据里全部为 0，因为这类标记应该由管理员在定义权限时按需设置，
@@ -272,7 +272,9 @@ INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, 
 (10, 7,    'role:assign', '分配角色权限', 'role',   'assign', 0, '2026-01-01 08:00:00'),
 (11, 1,    'perm',        '权限管理',     'perm',   '*',      0, '2026-01-01 08:00:00'),
 (12, 11,   'perm:read',   '查看权限',     'perm',   'read',   0, '2026-01-01 08:00:00'),
-(13, 11,   'perm:assign', '分配用户角色', 'perm',   'assign', 0, '2026-01-01 08:00:00');
+(13, 11,   'perm:assign', '分配用户角色', 'perm',   'assign', 0, '2026-01-01 08:00:00'),
+(14, 7,    'role:update', '修改角色',     'role',   'update', 0, '2026-01-01 08:00:00'),
+(15, 7,    'role:delete', '删除角色',     'role',   'delete', 0, '2026-01-01 08:00:00');
 
 -- 7.4 用户-角色（4 条，注意 alice 拥有两个角色，用于验证多角色场景）
 INSERT INTO user_roles (user_id, role_id) VALUES
@@ -294,7 +296,7 @@ INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
 -- =============================================================================
 -- 8. 自检
 -- =============================================================================
--- 期望结果：6 张表 / 3 行 / 13 行 / 4 行 / 8 行 / 0 行
+-- 期望结果：6 张表 / 3 行 / 15 行 / 4 行 / 8 行 / 0 行
 -- SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE();
 -- SELECT COUNT(*) AS users_cnt FROM users;
 -- SELECT COUNT(*) AS perms_cnt FROM permissions;
