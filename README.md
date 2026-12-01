@@ -12,7 +12,7 @@
 
 换数据库时改配置里的 db.current 一行即可，Java 源码不动。新增第三个数据库只需要新增类与脚本，已有文件不用修改。
 
-实验五在客户端和业务接口之间加了一层保护代理。静态代理 `UserPermissionCheckProxy` / `RolePermissionCheckProxy` 实现原接口，动态代理用 JDK `Proxy` + `InvocationHandler` 为 Secured 接口生成代理；权限码由 `PermissionMapping` 统一维护，注解 `@RequiresPermission` 只加在新接口上，实验三原接口不动。校验通过实验三的 `getUserPermissionCodes` 计算权限，审计复用实验四的 `SecurityAuditEvent → EventSubject → AuditLogListener`，代理链外层再叠日志代理并做参数脱敏。
+实验五在客户端和业务接口之间加了一层保护代理。静态代理 `UserPermissionCheckProxy` / `RolePermissionCheckProxy` 实现原接口，动态代理用 JDK `Proxy` + `InvocationHandler` 为 Secured 接口生成代理；权限码由 `PermissionMapping` 统一维护，注解 `@RequiresPermission` 只加在新接口上，实验三原接口不动。校验通过实验三的 `getUserPermissionCodes` 计算权限，审计复用实验四的 `SecurityAuditEvent → EventSubject → AuditLogListener`，代理链外层再叠日志代理并做参数脱敏。评审后又补了一层身份有效性校验：每次受保护调用都回库确认用户仍然存在且启用，禁用用户的旧上下文会被拒绝，`PermissionCheckSupport` 不会拿一个失效的 id 继续算权限。
 
 实验四在业务层外面加了一条事件通知链。`BusinessEventSubject` 维护监听器列表，用户、角色、权限三个服务共用同一个主题；登录、授权、角色变更在事务提交后发布事件，`AuditLogListener` 写审计表，`ConsoleLogListener` 打印，`AlertListener` 处理连续失败与敏感权限。订阅关系可以运行时增删，单个监听器抛异常不影响其他监听器，也不影响已经提交的业务。异步通知用 `AsyncEventSubject` 装饰同步主题，业务线程只负责入队，监听器由单独的工作线程执行。
 
@@ -126,15 +126,15 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | CompositePatternTest | 递归校验、叶子异常、路径回推、两套接口差异 | 36 项通过 |
 | InheritanceTest（两族） | 整树展开、向上补祖先、拒绝优先、路径验证 | 43 项通过 |
 | DynamicTreeTest（两族） | 增删节点、移动与环检测、用户维度路径校验 | 34 项通过 |
-| CacheTest（两族） | 两类缓存的命中与失效，五种写操作后的一致性 | 17 项通过 |
+| CacheTest（两族） | 两类缓存的命中与失效，八种写操作后的一致性（含用户启停、改资料改状态） | 21 项通过 |
 | ObserverTest（sqlite） | 主题注册/注销/异常隔离、登录成败事件、审计落库、角色与权限变更、操作人上下文 | 36 项通过 |
 | AsyncObserverTest | 入队立即返回、flush 后执行完、异常隔离、注销、关闭后退回同步 | 8 项通过 |
 | MonitorClient | 六个事件场景、审计查询、同步与异步耗时对比 | 15 项检查通过 |
-| AnnotationProxyTest | Secured 注解、公开方法白名单、注解与映射一致性、异常继承、审计事件契约 | 12 项通过 |
-| StaticProxyTest（sqlite） | 静态代理实现、admin 允许、guest 拒绝、未登录、login 免检、拒绝时不执行业务 | 13 项通过 |
-| DynamicProxyTest（sqlite） | JDK 动态代理、原接口回落、业务异常透传、PermissionService 建树 | 10 项通过 |
-| SecurityIntegrationTest（sqlite） | admin/guest/未登录、授权后立即允许、角色禁用后拒绝、SECURITY_AUDIT | 15 项通过 |
-| SecurityClient | 静态/动态/代理链演示、guest 拒绝、审计查询 | 25 项检查通过 |
+| AnnotationProxyTest | Secured 注解、公开方法白名单、注解与映射一致性、异常继承、审计事件契约、CHECK_FAILED | 15 项通过 |
+| StaticProxyTest（sqlite） | 静态代理实现、admin 允许、guest 拒绝、未登录、login 免检、拒绝时不执行业务 | 10 项通过 |
+| DynamicProxyTest（sqlite） | JDK 动态代理、原接口回落、业务异常透传、两种建树、SecuredRoleService 代理 | 12 项通过 |
+| SecurityIntegrationTest（sqlite） | admin/guest/未登录、授权后立即允许、角色与用户禁用后立即拒绝、启用后恢复、SECURITY_AUDIT | 16 项通过 |
+| SecurityClient | 静态/动态/代理链演示、guest 拒绝、审计查询 | 17 项检查通过 |
 
 ## 实验路线
 
@@ -146,7 +146,7 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | 实验 2 | 业务逻辑层与组合模式 | 组合 | 已完成，标签 lab2（初始跳过，后补做） |
 | 实验 3 | 业务逻辑层核心业务实现 | 业务层调用、编程式事务 | 已完成，标签 lab3 |
 | 实验 4 | 系统监控与观察者模式 | 观察者 | 已完成，标签 lab4 |
-| 实验 5 | API 安全控制与代理模式 | 代理 | 已完成，标签 lab5 |
+| 实验 5 | API 安全控制与代理模式 | 代理 | 已完成，原始标签 lab5，修订版 lab5-fix |
 | 实验 6 | 前端对接与界面实现 | 分层调用 | 待开始 |
 
 新增实验时的约定：包按层继续向下扩（service、pattern、event、security），装配点仍然只有 Assembly 一处，数据库改动只做加法并且两族脚本一起改，文档按实验编号往后追加，不改已有章节。
