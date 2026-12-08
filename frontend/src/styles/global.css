@@ -1,0 +1,419 @@
+/* =========================================================================
+ * 全局样式 + Element Plus 主题覆盖
+ * -------------------------------------------------------------------------
+ * Figma 设计规范与 Element Plus 默认视觉存在冲突（主色、圆角、边框、控件高度、
+ * 字体）。统一在此处通过 CSS 变量与 !important 精确覆盖，避免在每个组件里
+ * 散落 :deep() 补丁，保证「公共组件」只有一套视觉实现。
+ * ========================================================================= */
+
+#app {
+  min-height: 100vh;
+}
+
+/* ---------- 文字工具类（沿用 Figma 字阶）---------- */
+.rb-text-display {
+  font-size: var(--rb-font-display);
+  font-weight: var(--rb-weight-semibold);
+  color: var(--rb-color-text-primary);
+}
+
+.rb-text-page-title {
+  font-size: var(--rb-font-page-title);
+  font-weight: var(--rb-weight-semibold);
+  color: var(--rb-color-text-primary);
+}
+
+.rb-text-section {
+  font-size: var(--rb-font-section);
+  font-weight: var(--rb-weight-semibold);
+  color: var(--rb-color-text-primary);
+}
+
+.rb-text-body {
+  font-size: var(--rb-font-body);
+  color: var(--rb-color-text-primary);
+}
+
+.rb-text-secondary {
+  font-size: var(--rb-font-body);
+  color: var(--rb-color-text-secondary);
+}
+
+.rb-text-caption {
+  font-size: var(--rb-font-caption);
+  color: var(--rb-color-text-muted);
+}
+
+/* =========================================================================
+ * Element Plus 主题覆盖
+ * ========================================================================= */
+:root {
+  /* 主色映射到 RBAC 品牌色 */
+  --el-color-primary: var(--rb-color-brand-primary);
+  --el-color-primary-light-3: #8a9cff;
+  --el-color-primary-light-5: #adbaff;
+  --el-color-primary-light-7: #d0d7ff;
+  --el-color-primary-light-8: #eef1ff;
+  --el-color-primary-light-9: #f4f6ff;
+  --el-color-primary-dark-2: var(--rb-color-brand-hover);
+
+  --el-color-success: var(--rb-color-status-success);
+  --el-color-warning: var(--rb-color-status-warning);
+  --el-color-danger: var(--rb-color-status-danger);
+  --el-color-error: var(--rb-color-status-danger);
+  --el-color-info: var(--rb-color-status-info);
+
+  --el-text-color-primary: var(--rb-color-text-primary);
+  --el-text-color-regular: var(--rb-color-text-secondary);
+  --el-text-color-secondary: var(--rb-color-text-secondary);
+  --el-text-color-placeholder: var(--rb-color-text-muted);
+
+  --el-border-color: var(--rb-color-border-default);
+  --el-border-color-light: var(--rb-color-border-default);
+  --el-border-color-lighter: var(--rb-color-border-default);
+  --el-fill-color-blank: var(--rb-color-bg-surface);
+  --el-bg-color: var(--rb-color-bg-surface);
+  --el-bg-color-page: var(--rb-color-bg-canvas);
+
+  --el-border-radius-base: var(--rb-radius-8);
+  --el-border-radius-small: var(--rb-radius-4);
+  --el-border-radius-round: 999px;
+
+  --el-font-family: var(--rb-font-family);
+  --el-font-size-base: var(--rb-font-component);
+
+  --el-component-size: var(--rb-control-height);
+  --el-component-size-large: 48px;
+  --el-component-size-small: 32px;
+}
+
+/* ---------- 输入框 / 选择器：42px 高、12px 内边距、8px 圆角 ---------- */
+.el-input__wrapper,
+.el-select__wrapper {
+  min-height: var(--rb-control-height);
+  padding: 0 var(--rb-spacing-12);
+  border-radius: var(--rb-radius-8);
+  box-shadow: 0 0 0 1px var(--rb-color-border-default) inset;
+  background: var(--rb-color-bg-surface);
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--rb-color-brand-primary) inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--rb-color-brand-primary) inset;
+}
+
+.el-input__inner,
+.el-select__placeholder {
+  font-size: var(--rb-font-component);
+}
+
+.el-input__inner::placeholder,
+.el-select__placeholder {
+  color: var(--rb-color-text-secondary);
+}
+
+/* ---------- 按钮：高度 40/44、内边距 12/16、8px 圆角 ---------- */
+.el-button {
+  height: var(--rb-button-height);
+  padding: 0 var(--rb-spacing-16);
+  border-radius: var(--rb-radius-8);
+  font-size: var(--rb-font-body);
+  font-weight: var(--rb-weight-medium);
+  border-color: transparent;
+}
+
+.el-button--primary {
+  background: var(--rb-color-brand-primary);
+  border-color: var(--rb-color-brand-primary);
+  color: #fff;
+}
+
+.el-button--primary:hover,
+.el-button--primary:focus {
+  background: var(--rb-color-brand-hover);
+  border-color: var(--rb-color-brand-hover);
+  color: #fff;
+}
+
+.el-button--primary.is-disabled,
+.el-button--primary.is-disabled:hover {
+  background: var(--rb-color-brand-subtle);
+  border-color: var(--rb-color-brand-subtle);
+  color: var(--rb-color-text-muted);
+}
+
+.el-button--default,
+.el-button--secondary {
+  background: var(--rb-color-bg-surface);
+  border-color: var(--rb-color-border-default);
+  box-shadow: 0 0 0 1px var(--rb-color-border-default) inset;
+  color: var(--rb-color-text-primary);
+}
+
+.el-button--default:hover {
+  background: var(--rb-color-bg-surface);
+  border-color: var(--rb-color-brand-primary);
+  color: var(--rb-color-text-primary);
+}
+
+.el-button--danger {
+  background: var(--rb-color-status-danger);
+  border-color: var(--rb-color-status-danger);
+  color: #fff;
+}
+
+.el-button--danger:hover,
+.el-button--danger:focus {
+  background: #c94a4a;
+  border-color: #c94a4a;
+  color: #fff;
+}
+
+.el-button--danger.is-disabled,
+.el-button--danger.is-disabled:hover {
+  background: var(--rb-color-brand-subtle);
+  border-color: var(--rb-color-brand-subtle);
+  color: var(--rb-color-text-muted);
+}
+
+/* ---------- 表格：行高 56、表头 40、无斑马纹 ---------- */
+.el-table {
+  --el-table-border-color: var(--rb-color-border-default);
+  --el-table-header-bg-color: var(--rb-color-bg-canvas);
+  --el-table-row-hover-bg-color: var(--rb-color-bg-canvas);
+  --el-table-text-color: var(--rb-color-text-primary);
+  --el-table-header-text-color: var(--rb-color-text-secondary);
+  font-size: var(--rb-font-component);
+  color: var(--rb-color-text-secondary);
+}
+
+.el-table th.el-table__cell {
+  height: var(--rb-table-header-height);
+  background: var(--rb-color-bg-canvas) !important;
+  font-size: 11px;
+  font-weight: var(--rb-weight-semibold);
+  letter-spacing: 0.02em;
+  color: var(--rb-color-text-secondary);
+  text-transform: uppercase;
+  padding: 0 var(--rb-spacing-16);
+  border-bottom: none;
+}
+
+.el-table td.el-table__cell {
+  height: var(--rb-table-row-height);
+  padding: 0 var(--rb-spacing-16);
+  border-bottom: 1px solid var(--rb-color-border-default);
+  color: var(--rb-color-text-secondary);
+}
+
+.el-table .el-table__inner-wrapper::before {
+  display: none;
+}
+
+.el-table--border .el-table__cell {
+  border-right: none;
+}
+
+/* ---------- 分页：32px 页按钮、8px 圆角、统一边框 ---------- */
+.el-pagination {
+  --el-pagination-button-bg-color: var(--rb-color-bg-surface);
+  --el-pagination-hover-color: var(--rb-color-brand-primary);
+  font-size: var(--rb-font-caption);
+  color: var(--rb-color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--rb-spacing-8);
+}
+
+/* 页码与前后翻页按钮统一为 32×32、1px 描边、8px 圆角 */
+.el-pagination .el-pager li,
+.el-pagination button.btn-prev,
+.el-pagination button.btn-next {
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  padding: 0;
+  border-radius: var(--rb-radius-8);
+  border: 1px solid var(--rb-color-border-default);
+  background: var(--rb-color-bg-surface);
+  font-size: var(--rb-font-component);
+  font-weight: var(--rb-weight-medium);
+  color: var(--rb-color-text-primary);
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.el-pagination button.btn-prev:not(:disabled):hover,
+.el-pagination button.btn-next:not(:disabled):hover,
+.el-pagination .el-pager li:not(.is-active):hover {
+  border-color: var(--rb-color-brand-primary);
+  color: var(--rb-color-brand-primary);
+}
+
+.el-pagination .el-pager li.is-active {
+  background: var(--rb-color-brand-primary);
+  border-color: var(--rb-color-brand-primary);
+  color: #fff;
+}
+
+.el-pagination button:disabled {
+  color: var(--rb-color-text-muted);
+  border-color: var(--rb-color-border-default);
+  background: var(--rb-color-bg-surface);
+  cursor: not-allowed;
+}
+
+/* 去掉 Element Plus 默认的图标偏移 */
+.el-pagination button .el-icon {
+  margin: 0;
+}
+
+/* ---------- 弹窗：12px 圆角、24px 内边距 ---------- */
+.el-dialog {
+  border-radius: var(--rb-radius-12) !important;
+  padding: 0 !important;
+  box-shadow: 0 12px 32px rgba(23, 27, 36, 0.12);
+}
+
+.el-dialog__header {
+  padding: var(--rb-spacing-24) var(--rb-spacing-24) 0;
+  margin-right: 0;
+}
+
+.el-dialog__title {
+  font-size: 18px;
+  font-weight: var(--rb-weight-semibold);
+  color: var(--rb-color-text-primary);
+  line-height: 1.4;
+}
+
+.el-dialog__headerbtn {
+  top: var(--rb-spacing-24);
+  right: var(--rb-spacing-24);
+  width: 24px;
+  height: 24px;
+  font-size: 20px;
+}
+
+.el-dialog__headerbtn .el-dialog__close {
+  color: var(--rb-color-text-muted);
+}
+
+.el-dialog__body {
+  padding: var(--rb-spacing-16) var(--rb-spacing-24);
+  color: var(--rb-color-text-secondary);
+}
+
+.el-dialog__footer {
+  padding: 0 var(--rb-spacing-24) var(--rb-spacing-24);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--rb-spacing-8);
+}
+
+.el-dialog__footer .el-button + .el-button {
+  margin-left: 0;
+}
+
+/* ---------- 表单：标签 13/500，字段间距 16 ---------- */
+.el-form-item {
+  margin-bottom: var(--rb-spacing-16);
+}
+
+.el-form-item__label {
+  font-size: var(--rb-font-component);
+  font-weight: var(--rb-weight-medium);
+  color: var(--rb-color-text-primary);
+  padding-bottom: var(--rb-spacing-8) !important;
+  line-height: 1.4;
+}
+
+.el-form-item__error {
+  font-size: var(--rb-font-caption);
+  color: var(--rb-color-status-danger);
+  padding-top: var(--rb-spacing-4);
+}
+
+/* ---------- 复选框：16px、4px 圆角、品牌色 ---------- */
+.el-checkbox__inner {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--rb-radius-4);
+  border-color: var(--rb-color-border-default);
+}
+
+.el-checkbox__inner::after {
+  width: 3px;
+  height: 7px;
+  left: 5px;
+  top: 1px;
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-checkbox__input.is-indeterminate .el-checkbox__inner {
+  background-color: var(--rb-color-brand-primary);
+  border-color: var(--rb-color-brand-primary);
+}
+
+.el-checkbox__input.is-indeterminate .el-checkbox__inner::before {
+  top: 6px;
+  height: 2px;
+  background-color: #fff;
+}
+
+.el-checkbox__label {
+  font-size: var(--rb-font-component);
+  color: var(--rb-color-text-secondary);
+  padding-left: var(--rb-spacing-8);
+}
+
+.el-checkbox__input.is-checked + .el-checkbox__label {
+  color: var(--rb-color-text-primary);
+}
+
+/* ---------- 树：与权限树设计稿一致的缩进与行高 ---------- */
+.el-tree {
+  background: transparent;
+  --el-tree-node-hover-bg-color: var(--rb-color-bg-canvas);
+  font-size: var(--rb-font-body);
+  color: var(--rb-color-text-secondary);
+}
+
+.el-tree-node__content {
+  height: 34px;
+  border-radius: var(--rb-radius-4);
+}
+
+.el-tree-node__label {
+  font-size: var(--rb-font-component);
+}
+
+/* 权限树：限制高度并让滚动发生在容器内部，避免末行被裁切 */
+.permission-tree,
+.permission-tree.el-tree {
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 4px 12px;
+}
+
+/* 悬停态改用浅灰底，避免选中/聚焦时出现突兀白条 */
+.el-tree-node:focus > .el-tree-node__content,
+.el-tree-node.is-current > .el-tree-node__content {
+  background-color: var(--rb-color-bg-canvas);
+}
+
+/* ---------- 消息提示 ---------- */
+.el-message {
+  border-radius: var(--rb-radius-8);
+  font-family: var(--rb-font-family);
+}

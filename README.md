@@ -1,6 +1,6 @@
 # RBAC 权限系统
 
-软件体系结构课程实验：用单例模式管理连接池，用抽象工厂封装 DAO 层的数据库产品族，用组合模式把权限组织成树，用观察者模式把审计、日志、告警从业务逻辑里剥离，业务层用编程式事务保证分配操作的原子性。同一段业务代码可以在 MySQL 与 SQLite 上原样运行。
+软件体系结构课程实验：用单例模式管理连接池，用抽象工厂封装 DAO 层的数据库产品族，用组合模式把权限组织成树，用观察者模式把审计、日志、告警从业务逻辑里剥离，业务层用编程式事务保证分配操作的原子性。同一段业务代码可以在 MySQL 与 SQLite 上原样运行。实验六在这个后端之上补了一个 Vue 3 + Element Plus 的管理控制台，源码在 `frontend/`，按实验五的代理层权限码控制页面与按钮。
 
 ## 实现要点
 
@@ -50,6 +50,17 @@ run.bat security sqlite
 ```
 
 它会创建 guest 用户和空权限角色，依次走静态代理、动态代理、代理链，演示 admin 允许、guest 拒绝、未登录拒绝、login 免检，最后打印 `SECURITY_AUDIT` 审计记录。
+
+实验六的前端在 `frontend/`，单独运行，不影响 Java 侧的构建：
+
+```
+cd frontend
+npm install
+copy .env.example .env.development
+npm run dev
+```
+
+打开 http://127.0.0.1:5178/ 。当前默认 `VITE_USE_MOCK=true`，五个业务页与权限树页可独立演示；真实后端接口与 CORS 的补齐步骤见 `frontend/docs/API-INTEGRATION.md`。
 
 想跑完整的双数据库比对，先建一个空库并把 db.properties 里的账号密码换成自己的，然后执行：
 
@@ -107,6 +118,14 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 - [问题与解决方案](docs/14-实验五-问题与解决方案.md)：对应问题记录要求。五个问题，涉及权限查询递归、动态代理的 Method.invoke 声明类不匹配、注解与映射漂移、未登录被记成 system、日志代理泄露明文密码
 - 类图见 `docs/images/代理模式类图.png`，静态/动态时序图和 API 安全校验流程图在 `docs/images/` 下
 
+实验六（前端，源码在 `frontend/`）：
+
+- [实验报告](frontend/docs/REPORT.md)：设计稿截图、设计令牌、组件映射、前端架构图、API 封装、路由与权限、测试结果、问题记录
+- [前端对接说明](frontend/docs/API-INTEGRATION.md)：≥800 字，覆盖设计转化、API 封装、守卫、权限边界、联调步骤
+- [验收报告](frontend/docs/ACCEPTANCE.md)：按实验六评分项逐条自检，44/44 功能断言与 28/28 视觉断言
+- [Figma → Vue 映射](frontend/docs/FIGMA-VUE-MAPPING.md)：页面与组件映射；22 张设计稿截图在 `frontend/docs/images/figma/`
+- 前端架构图见 `frontend/docs/images/frontend-architecture.png`
+
 全程通用：
 
 - [评审运行说明](docs/06-评审运行说明.md)：环境检查、一键运行、在 IDEA 里运行、十八个可运行程序的跑法、报错对照
@@ -135,6 +154,8 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | DynamicProxyTest（sqlite） | JDK 动态代理、原接口回落、业务异常透传、两种建树、SecuredRoleService 代理 | 12 项通过 |
 | SecurityIntegrationTest（sqlite） | admin/guest/未登录、授权后立即允许、角色与用户禁用后立即拒绝、启用后恢复、SECURITY_AUDIT | 16 项通过 |
 | SecurityClient | 静态/动态/代理链演示、guest 拒绝、审计查询 | 17 项检查通过 |
+| 前端功能验收（verify-full） | 五页、权限树、路由守卫、按钮置灰、审计筛选 | 44 项通过 |
+| 前端视觉验收（verify-visual） | 16 项关键尺寸 + 权限联动 | 28 项通过 |
 
 ## 实验路线
 
@@ -147,8 +168,8 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | 实验 3 | 业务逻辑层核心业务实现 | 业务层调用、编程式事务 | 已完成，标签 lab3 |
 | 实验 4 | 系统监控与观察者模式 | 观察者 | 已完成，标签 lab4 |
 | 实验 5 | API 安全控制与代理模式 | 代理 | 已完成，原始标签 lab5，修订版 lab5-fix |
-| 实验 6 | 前端对接与界面实现 | 分层调用 | 待开始 |
+| 实验 6 | 前端对接与界面实现 | 分层调用 | 已完成，标签 lab6，源码在 `frontend/` |
 
-新增实验时的约定：包按层继续向下扩（service、pattern、event、security），装配点仍然只有 Assembly 一处，数据库改动只做加法并且两族脚本一起改，文档按实验编号往后追加，不改已有章节。
+新增实验时的约定：包按层继续向下扩（service、pattern、event、security），装配点仍然只有 Assembly 一处，数据库改动只做加法并且两族脚本一起改，文档按实验编号往后追加，不改已有章节。实验六是前端工程，独立放在 `frontend/`，只通过 REST 契约与后端对接，不把 Node 依赖混进 Maven 构建。
 
 

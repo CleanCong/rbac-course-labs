@@ -1,0 +1,73 @@
+/**
+ * RBAC Design Tokens
+ * ------------------------------------------------------------------
+ * 全部数值来源：Figma 文件中的 RBAC Tokens 变量集合（读取结果）
+ *   - RBAC — Foundation & Authentication / 00 — Design System
+ *   - RBAC — Administration（业务页面复用的同一套色值）
+ *
+ * 说明：Figma 变量是文件级的，两个 Figma 文件无法通过跨文件变量绑定共用，
+ * 因此这里把读取到的变量值落成 CSS 变量，作为前端唯一的设计规范来源。
+ * 业务组件禁止硬编码颜色，一律引用 var(--rb-*)。
+ */
+
+:root {
+  /* ---------- 品牌色 ---------- */
+  --rb-color-brand-primary: #536dfe;
+  --rb-color-brand-hover: #4056d6;
+  --rb-color-brand-subtle: #eef1ff;
+
+  /* ---------- 背景色 ---------- */
+  --rb-color-bg-canvas: #f8f9fb;
+  --rb-color-bg-surface: #ffffff;
+
+  /* ---------- 文字色 ---------- */
+  --rb-color-text-primary: #171b24;
+  --rb-color-text-secondary: #626a78;
+  --rb-color-text-muted: #9298a5;
+
+  /* ---------- 边框色 ---------- */
+  --rb-color-border-default: #f0f1f4;
+
+  /* ---------- 状态色 ---------- */
+  --rb-color-status-success: #269b70;
+  --rb-color-status-warning: #d69a36;
+  --rb-color-status-danger: #d95555;
+  --rb-color-status-info: #5288d8;
+
+  /* ---------- 间距（4px 网格）---------- */
+  --rb-spacing-4: 4px;
+  --rb-spacing-8: 8px;
+  --rb-spacing-12: 12px;
+  --rb-spacing-16: 16px;
+  --rb-spacing-24: 24px;
+  --rb-spacing-32: 32px;
+
+  /* ---------- 圆角 ---------- */
+  --rb-radius-4: 4px;
+  --rb-radius-8: 8px;
+  --rb-radius-10: 10px;
+  --rb-radius-12: 12px;
+
+  /* ---------- 字体 ---------- */
+  --rb-font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --rb-font-display: 30px;   /* Display   / SemiBold 600 */
+  --rb-font-page-title: 24px; /* Page Title / SemiBold 600 */
+  --rb-font-section: 16px;   /* Section   / SemiBold 600 */
+  --rb-font-body: 14px;      /* Body      / Regular 400 */
+  --rb-font-caption: 12px;   /* Caption   / Regular 400 */
+  --rb-font-component: 13px; /* 组件内文字（表格、表单、弹窗正文）*/
+
+  --rb-weight-regular: 400;
+  --rb-weight-medium: 500;
+  --rb-weight-semibold: 600;
+
+  /* ---------- 布局尺寸（来自 Figma 主 Frame 实测）---------- */
+  --rb-header-height: 64px;
+  --rb-sidebar-width: 240px;
+  --rb-main-padding: 32px;
+  --rb-content-width: 1136px;
+  --rb-table-header-height: 40px;
+  --rb-table-row-height: 56px;
+  --rb-control-height: 42px;
+  --rb-button-height: 40px;
+}
