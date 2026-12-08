@@ -87,11 +87,13 @@ CREATE TABLE users (
 CREATE TABLE roles (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '角色主键',
     role_name   VARCHAR(50)  NOT NULL                COMMENT '角色名，全局唯一',
+    role_code   VARCHAR(50)  NOT NULL                COMMENT '角色标识，全局唯一',
     description VARCHAR(200) DEFAULT NULL            COMMENT '角色说明',
     status      TINYINT      NOT NULL DEFAULT 1      COMMENT '状态：1 启用，0 禁用',
     create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_roles_role_name (role_name),
+    UNIQUE KEY uk_roles_role_code (role_code),
     CONSTRAINT ck_roles_status CHECK (status IN (0, 1))
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
@@ -249,10 +251,10 @@ INSERT INTO users (id, username, password_hash, email, status, create_time) VALU
 (3, 'bob',    '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'bob@example.com',   0, '2026-01-01 08:20:00');
 
 -- 7.2 角色（3 条）
-INSERT INTO roles (id, role_name, description, create_time) VALUES
-(1, 'ADMIN',    '系统管理员，拥有全部权限', '2026-01-01 08:00:00'),
-(2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
-(3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
+INSERT INTO roles (id, role_name, role_code, description, create_time) VALUES
+(1, 'ADMIN',    'ADMIN',    '系统管理员，拥有全部权限', '2026-01-01 08:00:00'),
+(2, 'OPERATOR', 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
+(3, 'AUDITOR',  'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
 -- 7.3 权限（15 条：1 个根 + 3 个资源组 + 11 个叶子，组成三层树）
 -- 组节点的 action 统一填 *，表示“整组”，不需要具体动作；叶子节点的 code 仍然是 resource:action

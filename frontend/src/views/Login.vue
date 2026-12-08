@@ -103,6 +103,7 @@ import { Lock } from '@element-plus/icons-vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { firstAccessiblePath } from '@/utils/permission'
+import { isMock } from '@/api/mode'
 
 const router = useRouter()
 const route = useRoute()
@@ -110,7 +111,7 @@ const auth = useAuthStore()
 
 const form = reactive({
   username: 'admin',
-  password: 'admin123',
+  password: isMock() ? 'admin123' : 'password',
   remember: false
 })
 

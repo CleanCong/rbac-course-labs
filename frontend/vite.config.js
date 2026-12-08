@@ -19,6 +19,7 @@ export default defineConfig({
   },
   server: {
     port: 5178,
+    strictPort: true,
     host: '127.0.0.1',
     // Windows 下工具写入会产生 .tmpdir 临时目录并触发 EBUSY，
     // 这里忽略所有临时目录，并关闭 usePolling 依赖的深度监听以避免 watcher 崩溃

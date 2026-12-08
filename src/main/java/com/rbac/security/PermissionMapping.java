@@ -30,6 +30,7 @@ public final class PermissionMapping {
     private static final Map<String, String> MAPPING = Map.ofEntries(
             Map.entry("UserService.register", PermissionCodes.USER_ADD),
             Map.entry("UserService.updateUser", PermissionCodes.USER_UPDATE),
+            Map.entry("UserService.deleteUser", PermissionCodes.USER_DELETE),
             Map.entry("UserService.disableUser", PermissionCodes.USER_UPDATE),
             Map.entry("UserService.enableUser", PermissionCodes.USER_UPDATE),
             Map.entry("UserService.findById", PermissionCodes.USER_READ),

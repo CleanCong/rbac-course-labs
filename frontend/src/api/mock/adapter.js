@@ -116,7 +116,7 @@ export async function mockCreateUser(payload) {
     username: payload.username,
     email: payload.email,
     passwordHash: 'mock',
-    status: payload.status || 'ACTIVE',
+    status: payload.status || 'ENABLED',
     roleIds,
     roleNames: roles.filter((r) => roleIds.includes(r.id)).map((r) => r.roleName),
     createTime: new Date().toISOString().slice(0, 19).replace('T', ' ')
@@ -180,7 +180,7 @@ export async function mockCreateRole(payload) {
     roleName: payload.roleName,
     roleCode: payload.roleCode,
     description: payload.description || '',
-    status: 'ACTIVE',
+    status: 'ENABLED',
     userCount: 0,
     permissionCount: 0,
     permissionIds: [],

@@ -62,6 +62,12 @@ public final class UserPermissionCheckProxy implements UserService {
         target.enableUser(userId);
     }
 
+    @Override
+    public void deleteUser(Long userId) {
+        support.check("UserService", "deleteUser");
+        target.deleteUser(userId);
+    }
+
     /** 查看用户需要 user:read。 */
     @Override
     public User findById(Long userId) {

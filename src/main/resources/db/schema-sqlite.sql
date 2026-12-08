@@ -82,10 +82,12 @@ CREATE TABLE users (
 CREATE TABLE roles (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     role_name   TEXT    NOT NULL,
+    role_code   TEXT    NOT NULL,
     description TEXT    DEFAULT NULL,
     status      INTEGER NOT NULL DEFAULT 1 CHECK (status IN (0, 1)),
     create_time TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    CONSTRAINT uk_roles_role_name UNIQUE (role_name)
+    CONSTRAINT uk_roles_role_name UNIQUE (role_name),
+    CONSTRAINT uk_roles_role_code UNIQUE (role_code)
 );
 
 -- -----------------------------------------------------------------------------
@@ -180,10 +182,10 @@ INSERT INTO users (id, username, password_hash, email, status, create_time) VALU
 (2, 'alice', '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'alice@example.com', 1, '2026-01-01 08:10:00'),
 (3, 'bob',   '$2a$10$9viEOH3FJzwG5VnHStBHyOt21a7M9lRTLdcjISL72ndUpT99nobD.', 'bob@example.com',   0, '2026-01-01 08:20:00');
 
-INSERT INTO roles (id, role_name, description, create_time) VALUES
-(1, 'ADMIN',    '系统管理员，拥有全部权限', '2026-01-01 08:00:00'),
-(2, 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
-(3, 'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
+INSERT INTO roles (id, role_name, role_code, description, create_time) VALUES
+(1, 'ADMIN',    'ADMIN',    '系统管理员，拥有全部权限', '2026-01-01 08:00:00'),
+(2, 'OPERATOR', 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
+(3, 'AUDITOR',  'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
 -- 8.3 权限（15 条：1 个根 + 3 个资源组 + 11 个叶子，组成三层树）
 -- 组节点的 action 统一填 *，表示“整组”；叶子节点的 code 仍然是 resource:action

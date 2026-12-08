@@ -257,6 +257,20 @@ public final class UserServiceImpl implements UserService {
         changeStatus(userId, UserStatus.DISABLED);
     }
 
+    /** 删除用户。用户角色关系由外键级联删除，这里只删主表一行。 */
+    @Override
+    public void deleteUser(Long userId) {
+        long id = Validators.requireId(userId, "用户主键");
+        if (userDao.findById(id) == null) {
+            throw new UserNotFoundException("用户不存在：" + id);
+        }
+        if (!userDao.deleteById(id)) {
+            throw new UserNotFoundException("用户不存在：" + id);
+        }
+        // 用户没了，算过的权限集合必须作废；其他用户的权限不受影响
+        codesCache.remove(id);
+    }
+
     /** 启用用户。 */
     @Override
     public void enableUser(Long userId) {

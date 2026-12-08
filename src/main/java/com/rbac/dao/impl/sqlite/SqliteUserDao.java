@@ -62,7 +62,7 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
     /** 清空用户的全部角色绑定。 */
     private static final String SQL_DELETE_ROLES_OF_USER = "DELETE FROM user_roles WHERE user_id = ?";
     /** 查用户拥有的角色，从 user_roles 出发关联 roles。 */
-    private static final String SQL_ROLES_OF_USER = "SELECT r.id, r.role_name, r.description, r.status, r.create_time"
+    private static final String SQL_ROLES_OF_USER = "SELECT r.id, r.role_name, r.role_code, r.description, r.status, r.create_time"
             + " FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.id";
     /**
      * 查用户最终的权限码，跨四张表。一个用户可能有多个角色，权限会重叠，所以用 DISTINCT 去重，
@@ -257,6 +257,7 @@ public final class SqliteUserDao extends SqliteDaoSupport implements UserDao {
         Role role = new Role();
         role.setId(resultSet.getLong("id"));
         role.setRoleName(resultSet.getString("role_name"));
+        role.setRoleCode(resultSet.getString("role_code"));
         role.setDescription(resultSet.getString("description"));
         role.setStatus(RoleStatus.fromCode(resultSet.getInt("status")));
         role.setCreateTime(readTime(resultSet, "create_time"));

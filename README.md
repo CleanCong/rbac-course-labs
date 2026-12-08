@@ -1,6 +1,6 @@
 # RBAC 权限系统
 
-软件体系结构课程实验：用单例模式管理连接池，用抽象工厂封装 DAO 层的数据库产品族，用组合模式把权限组织成树，用观察者模式把审计、日志、告警从业务逻辑里剥离，业务层用编程式事务保证分配操作的原子性。同一段业务代码可以在 MySQL 与 SQLite 上原样运行。实验六在这个后端之上补了一个 Vue 3 + Element Plus 的管理控制台，源码在 `frontend/`，按实验五的代理层权限码控制页面与按钮。
+软件体系结构课程实验：用单例模式管理连接池，用抽象工厂封装 DAO 层的数据库产品族，用组合模式把权限组织成树，用观察者模式把审计、日志、告警从业务逻辑里剥离，业务层用编程式事务保证分配操作的原子性。同一段业务代码可以在 MySQL 与 SQLite 上原样运行。实验六在这个后端之上补了一个 Vue 3 + Element Plus 的管理控制台，源码在 `frontend/`；同时新增 `com.rbac.web`，用 JDK HttpServer 暴露 REST、JWT 与 CORS，权限校验仍走实验五的代理层。角色表补了 `role_code`，用户服务补了 `deleteUser`，前端与后端在 SQLite 上完成真实联调。
 
 ## 实现要点
 
@@ -51,7 +51,16 @@ run.bat security sqlite
 
 它会创建 guest 用户和空权限角色，依次走静态代理、动态代理、代理链，演示 admin 允许、guest 拒绝、未登录拒绝、login 免检，最后打印 `SECURITY_AUDIT` 审计记录。
 
-实验六的前端在 `frontend/`，单独运行，不影响 Java 侧的构建：
+实验六的后端 REST 服务由 `com.rbac.web` 提供（JDK HttpServer + Gson + JWT + CORS），复用前面几个实验的服务与代理层：
+
+```
+mvn clean package
+run.bat api sqlite
+```
+
+默认监听 8080，启动时重建表与种子，演示账号 `admin / password`、`alice / password`、`bob`（禁用）。
+
+前端在 `frontend/`，单独运行，不影响 Java 侧的构建：
 
 ```
 cd frontend
@@ -59,6 +68,8 @@ npm install
 copy .env.example .env.development
 npm run dev
 ```
+
+Mock 模式默认开启；要连真实后端，把 `VITE_USE_MOCK` 置为 `false`，或在启动时覆盖：`VITE_USE_MOCK=false npm run dev`。
 
 打开 http://127.0.0.1:5178/ 。当前默认 `VITE_USE_MOCK=true`，五个业务页与权限树页可独立演示；真实后端接口与 CORS 的补齐步骤见 `frontend/docs/API-INTEGRATION.md`。
 
@@ -156,6 +167,7 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | SecurityClient | 静态/动态/代理链演示、guest 拒绝、审计查询 | 17 项检查通过 |
 | 前端功能验收（verify-full） | 五页、权限树、路由守卫、按钮置灰、审计筛选 | 44 项通过 |
 | 前端视觉验收（verify-visual） | 16 项关键尺寸 + 权限联动 | 28 项通过 |
+| 实验六真实联调（verify-real） | 登录、用户/角色 CRUD、权限树、审计、403/401 | 20 项通过（SQLite） |
 
 ## 实验路线
 

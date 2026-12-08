@@ -17,10 +17,14 @@
 
       <el-select v-model="filters.eventType" class="filter-select" placeholder="操作类型" clearable>
         <el-option label="全部操作" value="" />
-        <el-option label="用户管理" value="USER_MANAGEMENT" />
-        <el-option label="角色管理" value="ROLE_MANAGEMENT" />
-        <el-option label="权限管理" value="PERMISSION" />
-        <el-option label="登录认证" value="AUTH" />
+        <el-option label="登录成功" value="LOGIN_SUCCESS" />
+        <el-option label="登录失败" value="LOGIN_FAILURE" />
+        <el-option label="创建角色" value="ROLE_CREATE" />
+        <el-option label="修改角色" value="ROLE_UPDATE" />
+        <el-option label="删除角色" value="ROLE_DELETE" />
+        <el-option label="分配角色" value="ROLE_ASSIGN" />
+        <el-option label="分配权限" value="PERMISSION_ASSIGN" />
+        <el-option label="安全校验" value="SECURITY_AUDIT" />
       </el-select>
 
       <el-select v-model="filters.result" class="filter-select" placeholder="操作结果" clearable>
@@ -257,10 +261,16 @@ const filters = reactive({
 })
 
 const EVENT_TYPE_LABEL = {
-  USER_MANAGEMENT: '用户管理',
-  ROLE_MANAGEMENT: '角色管理',
-  PERMISSION: '权限管理',
-  AUTH: '登录认证'
+  LOGIN_SUCCESS: '登录成功',
+  LOGIN_FAILURE: '登录失败',
+  ROLE_CREATE: '创建角色',
+  ROLE_UPDATE: '修改角色',
+  ROLE_DELETE: '删除角色',
+  ROLE_ASSIGN: '分配角色',
+  ROLE_REVOKE: '收回角色',
+  PERMISSION_ASSIGN: '分配权限',
+  PERMISSION_REVOKE: '收回权限',
+  SECURITY_AUDIT: '安全校验'
 }
 
 function eventTypeLabel(type) {

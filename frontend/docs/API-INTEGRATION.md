@@ -16,12 +16,12 @@
 
 ## 二、API 封装：契约先行与 Mock 分离
 
-后端现状必须如实说明：实验一至五的仓库（`CleanCong/rbac-course-labs`）是一个纯 Java 服务层库，包含 DAO 抽象工厂、业务 Service、组合模式权限树、观察者审计链与代理层鉴权，但**没有 Web 层**——没有 Controller，没有 HTTP 入口。这意味着实验六要求的 REST 接口在服务端尚不存在，无法进行真实联调。
+后端一开始是纯 Java 服务层库，包含 DAO 抽象工厂、业务 Service、组合模式权限树、观察者审计链与代理层鉴权，但没有 Web 层。因此前端先按任务书定义契约并用 Mock 跑通五个页面；随后在课程仓库补了 `com.rbac.web`（JDK HttpServer + Gson + JWT + CORS），真实联调已在 SQLite 上完成，见第六节。
 
 在这种情况下，我采取「契约先行 + Mock 严格对齐」的策略：
 
-1. **先定义契约**：按任务书要求统一响应体为 `{ success, data, message }`，分页参数为 `page`（从 1 开始）与 `size`，字段全部 camelCase。用户、角色、权限、审计四个 VO 的字段直接对照后端 `model` 包的 `User`、`Role`、`Permission`、`AuditLog` 类设计，例如 `User` 的 `id/username/email/status/createTime`、`AuditLog` 的 `eventTime/operatorName/details`，避免前端字段与后端模型脱节。
-2. **再实现 Mock**：`src/api/mock/database.js` 存放种子数据（8 个用户、4 个角色、17 个权限节点组成三层树、8 条审计日志），`adapter.js` 实现与真实接口一一对应的函数，并加入 120~320ms 随机延迟，目的是让 loading 状态是真实可见的而不是瞬间跳过。
+1. **先定义契约**：按任务书要求统一响应体为 `{ success, data, message }`，分页参数为 `page`（从 1 开始）与 `size`，字段全部 camelCase。用户、角色、权限、审计四个 VO 的字段对照后端 `model` 包设计，并明确了几处适配：状态统一为 `ENABLED/DISABLED`，角色补 `roleCode`，审计只传六列、展示字段由前端从 `details` 派生。
+2. **再实现 Mock**：`src/api/mock/database.js` 存放种子数据（8 个用户、4 个角色、15 个权限节点组成三层树、8 条审计日志），`adapter.js` 实现与真实接口一一对应的函数，并加入 120~320ms 随机延迟，目的是让 loading 状态是真实可见的而不是瞬间跳过。
 3. **模式开关隔离**：`src/api/mode.js` 的 `isMock()` 读取 `VITE_USE_MOCK`，每个 API 函数内部只做一次判断（`if (isMock()) return mockXxx() else return request.xxx()`）。业务组件完全不知道数据来源，切换模式不需要改任何页面代码。
 
 这里踩过一个值得记录的坑：Mock 最初返回的是完整信封 `{ success: true, data: {...} }`，而真实模式下 axios 响应拦截器会在 `success === true` 时**解包**直接返回 `body.data`。两者行为不一致导致登录后 token 被读成 `undefined`，表现是「提示登录成功但页面停在登录页、localStorage 无 token」。修复方式是让 Mock 的成功分支也直接返回 `data`、失败分支直接 `reject` 一个带 `isBusinessError` 标记的 Error，从而与拦截器语义完全对齐。这个问题的教训是：Mock 层必须模拟**封装后的行为**，而不是模拟原始 HTTP 报文。
@@ -52,17 +52,56 @@
 3. **权限树没有半选状态**：回显时把父节点 id 一起传给了 `setCheckedKeys`，在 `check-strictly: false` 的情况下父节点被强制全选，Indeterminate 永远不出现。修复为先从树中收集叶子节点、只回显「实际被授权的叶子」，父节点状态交给 `el-tree` 自动推导。
 4. **登录页出现「占位」字样**：错误提示为了保持高度用了 `{{ errorMessage || '占位' }}`，虽然 `opacity: 0` 看不见，但 DOM 里确实有这段文本，属于不该有的脏数据。改为空字符串并保留 `min-height`。
 
-修复后重跑达到 44/44，视觉验收 28/28；两个脚本在失败时都会返回非零退出码。另外通过截图复核发现并修正了三处视觉问题：登录页表单应顶部对齐（padding-top 88）而非垂直居中、页脚应贴底（设计稿 y≈821）、分页的前后翻页按钮缺少与其他页码一致的 1px 描边。权限树弹窗最初还有底部裁切，原因是弹窗默认高度不足且树的 `max-height` 与容器冲突，通过给树容器设定独立滚动区并调整弹窗 `top` 解决。
+修复后重跑达到 44/44，视觉验收 28/28，真实联调 20/20；脚本失败时都会返回非零退出码。另外通过截图复核发现并修正了三处视觉问题：登录页表单应顶部对齐（padding-top 88）而非垂直居中、页脚应贴底（设计稿 y≈821）、分页的前后翻页按钮缺少与其他页码一致的 1px 描边。权限树弹窗最初还有底部裁切，原因是弹窗默认高度不足且树的 `max-height` 与容器冲突，通过给树容器设定独立滚动区并调整弹窗 `top` 解决。
 
-## 六、遗留问题与后续对接步骤
+## 六、真实联调（SQLite 已完成）
 
-必须清楚说明：**当前状态是「前端完成 + Mock 可运行」，不是「已与真实后端联调」**。要真正联通，后端需要补齐以下工作：
+后端没有引入 Spring，用 JDK 自带 `HttpServer` + Gson 实现，放在课程仓库 `src/main/java/com/rbac/web/`。它复用实验三的服务、实验四的审计监听器与实验五的权限代理，不重复实现业务或 RBAC。
 
-1. 在 Java 侧引入 Web 框架（Spring Boot 或轻量 HTTP 服务器），为实验三的三个 Service 与实验五的代理层暴露 REST 入口；
-2. 登录接口需返回 JWT 与权限码集合，权限码由实验五的 `getPermissionCodes` 计算后下发；建议同时补 `audit:read` 权限节点，把前端暂借的 `perm:read` 换掉；
-3. 删除用户接口需要先给 `UserService` 补 `deleteUser`（当前实验三只有禁用，没有删除）；
-4. 审计查询接口对接实验四的审计表，返回字段映射到本项目的 `AuditLogVO`；
-5. 权限树接口直接序列化实验二的 `PermissionComponent`，注意处理 `children` 的递归结构与 `overrideParent` 字段；
-6. 处理 CORS：若前端 5178 端口与后端不同源，后端需配置 `Access-Control-Allow-Origin` 与 `Access-Control-Allow-Headers: Authorization`，或在开发期继续使用 Vite 的 `/api` 代理（当前 `vite.config.js` 已配置 `VITE_PROXY_TARGET`）。
+启动：
 
-前端侧的切换成本极低：把 `.env` 的 `VITE_USE_MOCK` 改为 `false`、把 `VITE_API_BASE_URL` 指向后端即可，页面代码零改动。这也是先做契约、再做 Mock、最后切换这个顺序带来的好处。
+```bash
+# 课程仓库根目录
+mvn clean package
+run.bat api sqlite        # 或 ./run.sh api sqlite
+# RBAC API 已启动：http://127.0.0.1:8080/api
+```
+
+前端切真实模式：
+
+```bash
+VITE_USE_MOCK=false npm run dev -- --port 5178
+```
+
+真实账号来自种子：`admin / password`（全部权限）、`alice / password`（只读 + 改用户）、`bob / password`（禁用）。
+
+### 6.1 为对齐前端补的契约
+
+| 问题 | 处理 |
+| --- | --- |
+| 前端 `ACTIVE`，后端 `ENABLED` | 前端统一为 `ENABLED`，Mock 同步 |
+| 后端 `roles` 没有 `role_code` | 两族 schema、种子、模型、DAO 增加 `role_code` |
+| 后端 `UserService` 没有删除 | 增加 `deleteUser`，映射 `user:delete`，同步静态代理 |
+| 审计只有 6 列 | 后端返回 6 列，前端从 `details` 的 `k=v` 派生对象/结果/失败原因 |
+| 权限树没有 id | HTTP 层按 `permissions` 表组装带 id 的树 DTO，供 `el-tree` 使用 |
+
+### 6.2 认证与权限
+
+- 登录签发 HS256 JWT，8 小时过期；请求头 `Authorization: Bearer <token>`；
+- 请求进入时解析 token 并写入 `OperatorContext`，响应结束 `clear`；
+- 业务接口全部经过实验五的静态代理，越权返回 403；审计查询借用 `perm:read`；
+- CORS 允许 `*` 与 `Authorization` 头，OPTIONS 预检返回 204。
+
+### 6.3 验证
+
+```bash
+node scripts/verify-real.mjs
+```
+
+20 项断言全部通过：管理员登录与菜单、用户新增/删除、角色列表、权限树 15 节点、审计筛选与详情、alice 按钮禁用、guest 菜单过滤与路由守卫、坏 token 的 401 回登录。
+
+剩余：
+
+1. MySQL 未实跑，两族 SQL 同构，待有环境补测；
+2. 服务启动会重建表与种子（`--keep` 可保留），JWT 密钥是开发默认值（`-Drbac.jwt.secret` 可覆盖）；
+3. 审计查询在内存里扫最近 1000 条，数据量大了应改成 SQL 分页。

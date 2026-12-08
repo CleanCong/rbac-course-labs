@@ -68,7 +68,7 @@
 | 分页 page/size | ✅ |
 | 响应结构 success/data/message | ✅ |
 
-**真实联调状态**：❌ **未与真实后端联调**。原因：仓库 `CleanCong/rbac-course-labs` 为纯 Java 服务层库，无 Web 层（无 Controller/HTTP 入口）。此限制已如实记录，未将 Mock 测试描述为联调成功。
+**真实联调状态**：✅ **SQLite 已联调**。课程仓库新增 `com.rbac.web`（HttpServer + Gson + JWT + CORS），复用实验三服务、实验四审计监听器与实验五代理层；`scripts/verify-real.mjs` 20/20 通过。MySQL 未实跑，待有环境补测。
 
 ### 5. 权限控制（10 分）
 
@@ -113,6 +113,7 @@
 构建:    npm run build                        → 通过
 视觉验收: node scripts/verify-visual.mjs     → 28/28 通过
 功能验收: node scripts/verify-full.mjs       → 44/44 通过 (100%)
+真实联调: node scripts/verify-real.mjs       → 20/20 通过 (SQLite)
 截图:    node scripts/capture-screenshots.mjs → 10 张
 ```
 
@@ -137,7 +138,7 @@
 
 ## 五、遗留问题
 
-1. **未真实联调**：后端缺 Web 层（详见 `docs/API-INTEGRATION.md` 第六节），Mock 数据为演示用途；
+1. **MySQL 未实跑**：真实联调只在 SQLite 上完成，MySQL 两族同构，待环境补测；后端启动会重建种子数据；
 2. **审计权限码暂借**：后端 `permissions` 表没有审计权限码，审计页暂用 `perm:read`，集中声明在 `utils/permission.js`；
 3. **Figma 对比度技术债**：设计系统中表头 muted（2.89:1）与白字配主色（4.21:1）未达 WCAG AA，属 Token 层问题，前端严格还原设计未擅自修改；
 4. **个人资料**菜单项为预留入口，无独立页面（实验未要求）；
@@ -149,4 +150,4 @@
 - 自动化验收：**44/44（100%）**，视觉 **28/28**；
 - 视觉尺寸：**16 项关键规格全部精确匹配**；
 - 页面权限：**路由守卫 + 菜单过滤 + 按钮置灰**均已实现；
-- 真实联调：**未完成**（后端无 Web 层，已如实说明并给出对接步骤）。
+- 真实联调：**SQLite 已完成，20/20 通过**；MySQL 待环境补测。

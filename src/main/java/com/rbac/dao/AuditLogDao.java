@@ -24,6 +24,9 @@ public interface AuditLogDao {
     /** 按事件类型取最近若干条，按主键倒序。 */
     List<AuditLog> findByType(String eventType, int limit);
 
+    /** 按主键查一条，不存在返回 null。 */
+    AuditLog findById(long id);
+
     /** 统计总条数，用于演示与校验。 */
     long countAll();
 }

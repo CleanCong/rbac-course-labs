@@ -39,6 +39,8 @@ npm run dev
 | `viewer` | `viewer123` | 只读（user:read / role:read / perm:read），用于演示按钮置灰 |
 | `auditor` | `auditor123` | 仅 perm:read，用于验证路由守卫与菜单过滤 |
 
+真实后端账号见第六节（admin / alice / bob，密码均为 `password`）。
+
 ## 三、目录结构
 
 ```
@@ -83,6 +85,7 @@ rbac-admin/
 ├── scripts/                    # 验收脚本（Edge 自动化）
 │   ├── verify-full.mjs         # 功能与视觉全量验收（44 项）
 │   ├── verify-visual.mjs       # 尺寸规格验收
+│   ├── verify-real.mjs         # 真实 HTTP 联调验收（20 项）
 │   └── capture-screenshots.mjs # 批量截图
 ├── docs/images/figma/          # Figma 设计稿截图（22 张）
 ├── docs/REPORT.md              # 实验报告（设计稿、架构图、实现说明）
@@ -131,21 +134,38 @@ rbac-admin/
 
 ## 六、Mock 与真实模式
 
-**切换**：修改 `.env` 中 `VITE_USE_MOCK`。
+**切换**：修改 `.env` 中 `VITE_USE_MOCK` 与 `VITE_PROXY_TARGET`。
 
-- `true`：`src/api/mock/adapter.js` 接管所有请求，模拟 120~320ms 网络延迟，数据对齐后端 `model` 包字段。
-- `false`：走 `src/utils/request.js` 的真实 Axios 请求，需 `VITE_PROXY_TARGET` 指向可用后端。
+- `true`：`src/api/mock/adapter.js` 接管所有请求，模拟 120~320ms 网络延迟，数据形状与真实接口一致。
+- `false`：走 `src/utils/request.js` 的 Axios 请求，经 Vite 代理转发到 `VITE_PROXY_TARGET`。
 
-**当前联调状态（如实说明）**：
+**真实后端**在课程仓库根目录的 `src/main/java/com/rbac/web/`（JDK HttpServer + Gson + JWT + CORS），复用实验三的服务、实验四的审计监听器与实验五的代理层：
+
+```bash
+# 课程仓库根目录
+mvn clean package
+run.bat api sqlite        # 或 ./run.sh api sqlite
+# 默认 8080；启动时重建表与种子数据
+```
+
+真实模式的前端：
+
+```bash
+VITE_USE_MOCK=false npm run dev -- --port 5178
+```
+
+真实账号：`admin / password`（全部权限）、`alice / password`（只读 + 改用户）、`bob / password`（已禁用，登录会被拒绝）。
+
+**当前联调状态**：
 
 | 项 | 状态 |
 |---|---|
-| 前端页面与交互 | ✅ 已实现并通过 44 项自动化验收 |
-| Mock 数据层 | ✅ 完整可用，五个业务页 + 权限树页可独立演示 |
-| 真实后端联通 | ❌ **未联调** |
+| 前端页面与交互 | ✅ Mock 44 项 + 视觉 28 项自动化验收 |
+| Mock 数据层 | ✅ 五个业务页 + 权限树页可独立演示 |
+| 真实后端联通（SQLite） | ✅ 登录、用户/角色 CRUD、权限树、审计、403/401 全部通过，`scripts/verify-real.mjs` 20/20 |
+| 真实后端联通（MySQL） | ⏳ 未跑，两族 SQL 同构，待有环境补测 |
 
-> 原因：实验一~五的仓库（`CleanCong/rbac-course-labs`）为 **纯 Java 服务层库**，未包含 Web 层（无 Controller / 无 HTTP 入口），实验六要求的前端 REST 接口尚不存在。
-> 因此本项目的 API 契约依据实验六任务书设计，Mock 层严格对齐后端 model 字段，待后端补上 Web 层后只需将 `VITE_USE_MOCK` 置为 `false` 即可切换。
+真实模式的字段约定：状态为 `ENABLED` / `DISABLED`；角色带 `roleCode`；审计只有六列，界面需要的对象/结果由前端从 `details` 派生；用户删除走 `DELETE /api/users?id=`。
 
 ## 七、权限控制
 
@@ -202,8 +222,8 @@ node scripts/capture-screenshots.mjs
 
 ## 十、已知限制
 
-1. 未与真实后端联调（见第六节说明），Mock 数据为演示用途；
-2. 后端 `permissions` 表暂无审计权限码，审计页暂借 `perm:read`，集中声明在 `src/utils/permission.js`；
+1. 真实联调只在 SQLite 上跑过，MySQL 待有环境补测；后端启动时会重建表与种子数据，不适合保存长期数据；
+2. 后端 `permissions` 表暂无审计权限码，审计页暂借 `perm:read`，集中声明在 `src/utils/permission.js`；JWT 密钥是开发用默认值，部署时应通过 `-Drbac.jwt.secret` 覆盖；
 3. Figma 与前端存在像素级细微差异（字体渲染、Element Plus 内置内边距），已通过主题覆盖尽量收敛；
 4. 个人资料菜单项为预留入口，未实现独立页面（实验未要求）；
 5. 未做移动端适配，当前按 1440 桌面设计还原。

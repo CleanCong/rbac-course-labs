@@ -10,6 +10,8 @@ public final class PermissionCodes {
 
     /** 查看用户。 */
     public static final String USER_READ = "user:read";
+    /** 删除用户。 */
+    public static final String USER_DELETE = "user:delete";
     /** 新增用户。 */
     public static final String USER_ADD = "user:add";
     /** 修改用户、启用/禁用用户。 */

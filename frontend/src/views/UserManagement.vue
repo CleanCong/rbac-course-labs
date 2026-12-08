@@ -57,8 +57,8 @@
       <el-table-column label="状态" width="120">
         <template #default="{ row }">
           <StatusBadge
-            :tone="row.status === 'ACTIVE' ? 'success' : 'danger'"
-            :label="row.status === 'ACTIVE' ? '启用' : '禁用'"
+            :tone="row.status === 'ENABLED' ? 'success' : 'danger'"
+            :label="row.status === 'ENABLED' ? '启用' : '禁用'"
           />
         </template>
       </el-table-column>
@@ -155,7 +155,7 @@
 
         <el-form-item label="状态" prop="status">
           <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
-            <el-option label="启用" value="ACTIVE" />
+            <el-option label="启用" value="ENABLED" />
             <el-option label="禁用" value="DISABLED" />
           </el-select>
         </el-form-item>
@@ -292,7 +292,7 @@ const form = reactive({
   password: '',
   confirmPassword: '',
   roleIds: [],
-  status: 'ACTIVE'
+  status: 'ENABLED'
 })
 
 const validateConfirm = (rule, value, callback) => {
@@ -319,7 +319,7 @@ function resetForm() {
   form.password = ''
   form.confirmPassword = ''
   form.roleIds = []
-  form.status = 'ACTIVE'
+  form.status = 'ENABLED'
   formRef.value?.clearValidate()
 }
 

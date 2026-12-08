@@ -12,7 +12,7 @@
  *   PUT    /api/users/roles  body: { userId, roleIds[] }
  *
  * UserVO 字段对齐后端 model.User：
- *   { id, username, email, status: 'ACTIVE'|'DISABLED', roleIds[], roleNames[], createTime }
+ *   { id, username, email, status: 'ENABLED'|'DISABLED', roleIds[], roleNames[], createTime }
  *
  * 授权由后端代理层（实验五 @RequiresPermission）负责，
  * 前端仅在 UI 上依据权限码禁用按钮。

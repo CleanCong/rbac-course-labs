@@ -32,6 +32,8 @@ public final class MysqlAuditLogDao extends MysqlDaoSupport implements AuditLogD
     private static final String SQL_FIND_BY_TYPE = "SELECT " + COLUMNS + " FROM audit_log"
             + " WHERE event_type = ? ORDER BY id DESC LIMIT ?";
     /** 总条数。 */
+    private static final String SQL_FIND_BY_ID = "SELECT " + COLUMNS + " FROM audit_log WHERE id = ?";
+
     private static final String SQL_COUNT = "SELECT COUNT(*) FROM audit_log";
 
     private static final RowMapper<AuditLog> MAPPER = MysqlAuditLogDao::mapLog;
@@ -73,6 +75,14 @@ public final class MysqlAuditLogDao extends MysqlDaoSupport implements AuditLogD
     }
 
     /** 统计总条数，空表返回 0。 */
+    @Override
+    public AuditLog findById(long id) {
+        if (id <= 0) {
+            return null;
+        }
+        return executor.queryOne(SQL_FIND_BY_ID, MAPPER, id);
+    }
+
     @Override
     public long countAll() {
         Long total = executor.queryOne(SQL_COUNT, resultSet -> resultSet.getLong(1));

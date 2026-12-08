@@ -24,7 +24,7 @@ import java.util.List;
 public final class SqliteRoleDao extends SqliteDaoSupport implements RoleDao {
 
     /** 查询列清单，与行映射保持一致。 */
-    private static final String COLUMNS = "id, role_name, description, status, create_time";
+    private static final String COLUMNS = "id, role_name, role_code, description, status, create_time";
 
     /** 按主键查。 */
     private static final String SQL_FIND_BY_ID = "SELECT " + COLUMNS + " FROM roles WHERE id = ?";
@@ -46,10 +46,10 @@ public final class SqliteRoleDao extends SqliteDaoSupport implements RoleDao {
             + " WHERE role_name LIKE ? " + Conditions.escapeClause()
             + " OR description LIKE ? " + Conditions.escapeClause();
     /** 新增角色，主键由自增列生成。 */
-    private static final String SQL_INSERT = "INSERT INTO roles (role_name, description, status, create_time)"
-            + " VALUES (?, ?, ?, ?)";
+    private static final String SQL_INSERT = "INSERT INTO roles (role_name, role_code, description, status, create_time)"
+            + " VALUES (?, ?, ?, ?, ?)";
     /** 修改角色名、描述与状态。 */
-    private static final String SQL_UPDATE = "UPDATE roles SET role_name = ?, description = ?, status = ?"
+    private static final String SQL_UPDATE = "UPDATE roles SET role_name = ?, role_code = ?, description = ?, status = ?"
             + " WHERE id = ?";
     /** 删除角色，关联记录由 ON DELETE CASCADE 处理。 */
     private static final String SQL_DELETE = "DELETE FROM roles WHERE id = ?";
@@ -133,7 +133,12 @@ public final class SqliteRoleDao extends SqliteDaoSupport implements RoleDao {
         role.setCreateTime(createTime);
         RoleStatus status = role.getStatus() != null ? role.getStatus() : RoleStatus.ENABLED;
         role.setStatus(status);
-        long id = executor.insert(SQL_INSERT, role.getRoleName(), role.getDescription(),
+        String roleCode = role.getRoleCode();
+        if (roleCode == null || roleCode.trim().isEmpty()) {
+            roleCode = role.getRoleName();
+        }
+        role.setRoleCode(roleCode);
+        long id = executor.insert(SQL_INSERT, role.getRoleName(), roleCode, role.getDescription(),
                 status.getCode(), createTime);
         role.setId(id);
         return id;
@@ -143,12 +148,20 @@ public final class SqliteRoleDao extends SqliteDaoSupport implements RoleDao {
     @Override
     public boolean update(Role role) {
         RoleStatus status = role.getStatus();
-        if (status == null) {
+        String roleCode = role.getRoleCode();
+        if (status == null || roleCode == null || roleCode.trim().isEmpty()) {
             Role existing = findById(role.getId());
-            status = existing != null ? existing.getStatus() : RoleStatus.ENABLED;
-            role.setStatus(status);
+            if (status == null) {
+                status = existing != null ? existing.getStatus() : RoleStatus.ENABLED;
+                role.setStatus(status);
+            }
+            if (roleCode == null || roleCode.trim().isEmpty()) {
+                roleCode = existing != null && existing.getRoleCode() != null
+                        ? existing.getRoleCode() : role.getRoleName();
+                role.setRoleCode(roleCode);
+            }
         }
-        return executor.update(SQL_UPDATE, role.getRoleName(), role.getDescription(),
+        return executor.update(SQL_UPDATE, role.getRoleName(), roleCode, role.getDescription(),
                 status.getCode(), role.getId()) > 0;
     }
 
@@ -211,6 +224,7 @@ public final class SqliteRoleDao extends SqliteDaoSupport implements RoleDao {
         Role role = new Role();
         role.setId(resultSet.getLong("id"));
         role.setRoleName(resultSet.getString("role_name"));
+        role.setRoleCode(resultSet.getString("role_code"));
         role.setDescription(resultSet.getString("description"));
         role.setStatus(RoleStatus.fromCode(resultSet.getInt("status")));
         role.setCreateTime(readTime(resultSet, "create_time"));

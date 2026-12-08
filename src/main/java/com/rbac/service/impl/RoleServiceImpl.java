@@ -80,7 +80,14 @@ public final class RoleServiceImpl implements RoleService {
             throw new BusinessException("角色名已存在：" + name);
         }
 
+        String code = role.getRoleCode();
+        if (code == null || code.trim().isEmpty()) {
+            code = name;
+        }
+        code = code.trim();
+        Validators.requireMaxLength(code, 50, "角色标识");
         role.setRoleName(name);
+        role.setRoleCode(code);
         if (role.getStatus() == null) {
             role.setStatus(RoleStatus.ENABLED);
         }
@@ -90,7 +97,7 @@ public final class RoleServiceImpl implements RoleService {
         try {
             roleDao.insert(role);
         } catch (DuplicateKeyException e) {
-            throw new BusinessException("角色名已存在：" + name, e);
+            throw new BusinessException("角色名或角色标识已存在：" + name, e);
         }
         publishRole(EventTypes.ROLE_CREATE, role);
         return role;
@@ -111,6 +118,14 @@ public final class RoleServiceImpl implements RoleService {
         Validators.requireMaxLength(name, 50, "角色名");
         Validators.requireMaxLength(role.getDescription(), 200, "角色说明");
 
+        String code = role.getRoleCode();
+        if (code == null || code.trim().isEmpty()) {
+            code = existing.getRoleCode() != null ? existing.getRoleCode() : name;
+        }
+        code = code.trim();
+        Validators.requireMaxLength(code, 50, "角色标识");
+        role.setRoleCode(code);
+
         Role sameName = roleDao.findByRoleName(name);
         if (sameName != null && !sameName.getId().equals(id)) {
             throw new BusinessException("角色名已被占用：" + name);
@@ -124,7 +139,7 @@ public final class RoleServiceImpl implements RoleService {
         try {
             roleDao.update(role);
         } catch (DuplicateKeyException e) {
-            throw new BusinessException("角色名已被占用：" + name, e);
+            throw new BusinessException("角色名或角色标识已被占用：" + name, e);
         }
         publishRole(EventTypes.ROLE_UPDATE, role);
         return role;

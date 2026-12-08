@@ -10,8 +10,9 @@
 #  ./run.sh composite          实验二组合模式客户端对比，不需要数据库
 #  ./run.sh monitor            实验四业务事件通知演示
 #  ./run.sh security           实验五 API 安全控制与代理模式演示
+#  ./run.sh api                实验六 REST 服务，默认 8080 端口
 #
-#  只有 demo、service、composite、monitor、security 会被当成程序名，其他参数一律当族名，
+#  只有 demo、service、composite、monitor、security、api 会被当成程序名，其他参数一律当族名，
 #  所以旧写法 ./run.sh sqlite 仍然有效。
 #
 #  需要 JDK 17 及以上。有 Maven 就用 Maven 构建，
@@ -29,7 +30,7 @@ PROG="$1"
 FAMILY="$2"
 
 case "$PROG" in
-    demo|service|composite|monitor|security)
+    demo|service|composite|monitor|security|api)
         ;;
     *)
         # 第一个参数不是程序名，按旧用法当成族名
@@ -46,6 +47,9 @@ if [ "$PROG" = "monitor" ] && [ "$FAMILY" = "all" ]; then
     FAMILY=""
 fi
 if [ "$PROG" = "security" ] && [ "$FAMILY" = "all" ]; then
+    FAMILY=""
+fi
+if [ "$PROG" = "api" ] && [ "$FAMILY" = "all" ]; then
     FAMILY=""
 fi
 
@@ -81,6 +85,15 @@ elif [ "$PROG" = "monitor" ]; then
     else
         echo "[2/2] 运行实验四业务事件通知演示，族 $FAMILY ..."
         java -cp "$CP" com.rbac.demo.MonitorClient "$FAMILY"
+    fi
+    CODE=$?
+elif [ "$PROG" = "api" ]; then
+    if [ -z "$FAMILY" ]; then
+        echo "[2/2] 启动实验六 REST 服务，按 db.properties 的 db.current，端口 8080 ..."
+        java -cp "$CP" com.rbac.web.WebServerMain
+    else
+        echo "[2/2] 启动实验六 REST 服务，族 $FAMILY，端口 8080 ..."
+        java -cp "$CP" com.rbac.web.WebServerMain "$FAMILY" 8080
     fi
     CODE=$?
 elif [ "$PROG" = "security" ]; then
@@ -122,5 +135,6 @@ else
     echo "       跑组合模式客户端对比：./run.sh composite"
     echo "       跑业务事件通知演示：./run.sh monitor sqlite"
     echo "       跑 API 安全控制演示：./run.sh security sqlite"
+    echo "       启动实验六 REST 服务：./run.sh api sqlite"
 fi
 exit "$CODE"

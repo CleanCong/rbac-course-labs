@@ -16,6 +16,9 @@ public class Role {
     /** 角色名，全局唯一（uk_roles_role_name）。 */
     private String roleName;
 
+    /** 角色标识，全局唯一（uk_roles_role_code），用于界面展示与 API。 */
+    private String roleCode;
+
     /** 角色说明，可为空。 */
     private String description;
 
@@ -31,7 +34,13 @@ public class Role {
 
     /** 新建角色：默认启用，id 与 createTime 由持久化层生成，因此不在参数中。 */
     public Role(String roleName, String description) {
+        this(roleName, roleName, description);
+    }
+
+    /** 新建角色并指定角色标识。 */
+    public Role(String roleName, String roleCode, String description) {
         this.roleName = roleName;
+        this.roleCode = roleCode;
         this.description = description;
         this.status = RoleStatus.ENABLED;
     }
@@ -54,6 +63,16 @@ public class Role {
     /** 设置角色名。角色名唯一，改名要防止撞名。 */
     public void setRoleName(String roleName) {
         this.roleName = roleName;
+    }
+
+    /** 取角色标识。 */
+    public String getRoleCode() {
+        return roleCode;
+    }
+
+    /** 设置角色标识。 */
+    public void setRoleCode(String roleCode) {
+        this.roleCode = roleCode;
     }
 
     /** 取角色说明，可为空。 */
@@ -101,6 +120,7 @@ public class Role {
     public String toString() {
         return "Role{id=" + id
                 + ", roleName='" + roleName + '\''
+                + ", roleCode='" + roleCode + '\''
                 + ", description='" + description + '\''
                 + ", status=" + status
                 + ", createTime=" + createTime

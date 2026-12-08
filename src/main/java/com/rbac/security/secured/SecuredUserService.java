@@ -44,6 +44,11 @@ public interface SecuredUserService extends UserService {
     @RequiresPermission(PermissionCodes.USER_UPDATE)
     void enableUser(Long userId);
 
+    /** 删除用户需要 user:delete。 */
+    @Override
+    @RequiresPermission(PermissionCodes.USER_DELETE)
+    void deleteUser(Long userId);
+
     /** 查看用户需要 user:read。 */
     @Override
     @RequiresPermission(PermissionCodes.USER_READ)

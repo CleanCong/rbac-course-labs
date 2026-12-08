@@ -173,7 +173,7 @@ try {
   // 筛选
   await page.locator('.filter-select').first().click()
   await page.waitForTimeout(500)
-  await page.getByRole('option', { name: '用户管理' }).click()
+  await page.getByRole('option', { name: '安全校验' }).click()
   await page.waitForTimeout(300)
   await page.getByRole('button', { name: '查询' }).click()
   await page.waitForTimeout(900)

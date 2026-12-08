@@ -21,7 +21,7 @@
 | 按钮权限（隐藏/置灰） | 完成：按后端下发权限码置灰，viewer 用例可复现 | `screenshots/acceptance/10-permission-disabled.png` |
 | 设计还原（差异 ≤10%） | 16 项关键尺寸逐项对齐，误差 ≤2px；`verify-visual.mjs` 28 项全过 | 本报告第九节 |
 | 文档与架构图 | 本报告 + `ARCHITECTURE.md` + 架构图 `images/frontend-architecture.png` | 本文件 |
-| 真实后端联调 | **未完成**：实验一~五仓库为纯 Java 服务层，无 Controller/HTTP 入口；当前用 Mock 全量演示，切换步骤见第八节 | `README.md` 第六节 |
+| 真实后端联调 | **已完成（SQLite）**：课程仓库新增 `com.rbac.web` REST 层，JWT + CORS + 实验五代理层权限校验，`verify-real.mjs` 20/20；MySQL 待环境补测 | `README.md` 第六节 |
 
 ## 二、Figma 设计稿
 
@@ -234,9 +234,9 @@ router.beforeEach((to) => {
 
 ## 八、Mock 与真实联调
 
-### 8.1 当前状态
+### 8.1 两种模式
 
-`VITE_USE_MOCK=true` 时，`src/api/mock/adapter.js` 接管全部请求，模拟 120~320ms 延迟，数据字段对齐后端 `model` 包。三个演示账号：
+`VITE_USE_MOCK=true`（默认）时，`src/api/mock/adapter.js` 接管全部请求，模拟 120~320ms 延迟，五个页面可脱离后端独立演示。三个 Mock 账号：
 
 | 账号 | 密码 | 权限 |
 | --- | --- | --- |
@@ -244,31 +244,60 @@ router.beforeEach((to) => {
 | `viewer` | `viewer123` | `user:read` / `role:read` / `perm:read`，用于按钮置灰 |
 | `auditor` | `auditor123` | 仅 `perm:read`，用于验证路由守卫 |
 
-### 8.2 真实后端缺口
+`VITE_USE_MOCK=false` 时，请求经 Vite 代理转到课程仓库的 REST 服务（默认 `http://127.0.0.1:8080`）。真实账号来自 SQLite 种子：
 
-实验一~五的 Java 仓库是**纯服务层库**，没有 Controller / HTTP 入口，也没有 CORS 配置。因此当前是“前端完成 + Mock 可运行”，不是“已联调”。
+| 账号 | 密码 | 权限 |
+| --- | --- | --- |
+| `admin` | `password` | 全部 15 条权限 |
+| `alice` | `password` | `user:read/update`、`role:read`、`perm:read` |
+| `bob` | `password` | 已禁用，登录会被拒绝 |
 
-要真正联通，后端需要补：
+### 8.2 后端实现
 
-1. Web 框架（Spring Boot 或轻量 HTTP 服务器），为 `UserService` / `RoleService` / `PermissionService` 暴露 REST；
-2. 登录接口返回 JWT 与权限码（由实验五代理层计算）；
-3. 请求过滤器解析 `Authorization: Bearer`，写入 `OperatorContext`，请求结束 `clear`；
-4. CORS 允许 `http://127.0.0.1:5178`（或 5173），带 `Authorization` 头；
-5. 审计接口 `GET /api/audit/logs`、`/statistics`、`/logs/{id}`，读 `audit_log`；
-6. 删除用户接口（实验三的 `UserService` 目前没有 `deleteUser`）。
+后端没有引入 Spring，用 JDK 自带 `HttpServer` + Gson 实现，包在课程仓库 `src/main/java/com/rbac/web/`：
 
-### 8.3 切换步骤
+| 类 | 职责 |
+| --- | --- |
+| `WebServerMain` | 启动入口：读族名、重建表与种子、启动 8080 |
+| `ApiServer` | 路由、CORS、Bearer 解析、错误分类、接口实现 |
+| `TokenService` | HS256 JWT 的签发与校验（8 小时过期） |
+| `Dtos` / `DtoMapper` | 实体到接口 DTO 的映射（不含口令字段） |
 
-后端就绪后：
+复用的既有成果：
+
+- 权限校验不是重写的：`PermissionCheckSupport` + 静态代理 `UserPermissionCheckProxy` / `RolePermissionCheckProxy`，越权直接 403；
+- 登录、授权、安全校验的事件由实验四的 `BusinessEventSubject` 发布，`AuditLogListener` 写 `audit_log`；
+- 数据库访问仍走实验一的 DAO 工厂与连接池，没有新增数据访问路径。
+
+为对齐前端，后端补了三处原本缺的契约：
+
+1. `roles` 表新增 `role_code`（两族 schema、种子、模型、DAO 同步），界面上的“角色标识”不再是前端虚构字段；
+2. `UserService` 新增 `deleteUser`（含 `user:delete` 权限映射与静态代理），前端删除用户有真实入口；
+3. `AuditLogDao` 新增 `findById`，审计详情不再靠“最近 N 条里翻”。
+
+审计接口只返回 `audit_log` 的六列（`id`、`eventType`、`eventTime`、`operatorId`、`operatorName`、`details`）。界面需要的“对象、结果、失败原因”由前端从 `details` 的 `k=v` 文本派生，后端没有为了展示加列。
+
+### 8.3 启动与验证
 
 ```bash
-# .env.development
-VITE_USE_MOCK=false
-VITE_API_BASE_URL=/api
-VITE_PROXY_TARGET=http://127.0.0.1:8080
+# 课程仓库根目录
+mvn clean package
+run.bat api sqlite        # 或 ./run.sh api sqlite
+# 输出：RBAC API 已启动：http://127.0.0.1:8080/api
+
+# 前端目录
+VITE_USE_MOCK=false npm run dev -- --port 5178
 ```
 
-Vite 代理会把 `/api` 转到后端，前端代码无需改动。接口契约见 `docs/API-INTEGRATION.md` 与 `README.md` 第五节。
+真实联调验收脚本：
+
+```bash
+node scripts/verify-real.mjs
+```
+
+20 项断言全部通过，覆盖：管理员登录与菜单、用户新增/删除、角色列表与 15 节点权限树、审计筛选与详情、alice 的按钮禁用、无角色 guest 的菜单过滤与路由守卫、坏 token 的 401 回登录。
+
+需要注意：服务启动时会重建表和种子数据（加 `--keep` 可保留），JWT 密钥是开发用默认值（部署时用 `-Drbac.jwt.secret` 覆盖），MySQL 侧尚未实跑。
 
 ## 九、测试与验收
 
@@ -307,7 +336,11 @@ npm run build
 | 表头 / 行高 | 40 / 56 | 40 / 56 |
 | 用户/权限/详情弹窗宽 | 480 / 560 / 480 | 480 / 560 / 480 |
 
-### 9.4 验收截图
+### 9.4 真实联调验收（`verify-real.mjs`）
+
+20 项断言全部通过（100%）：管理员登录、用户新增/删除、角色列表、权限树 15 节点、审计筛选与详情、alice 按钮禁用、guest 菜单过滤与路由守卫、401 回登录。
+
+### 9.5 验收截图
 
 `screenshots/acceptance/` 下有 12 张实际运行截图：登录、登录错误、用户、用户新增、角色、分配权限、审计、审计详情、用户菜单、无权限按钮、权限树页、路由守卫拦截（auditor 访问 `/users` 被挡回概览并提示）。
 
@@ -329,13 +362,18 @@ npm run build
 | 12 | 路由无页面级权限 | 直接输入 URL 可进无权限页 | 路由 `meta.permission` + 守卫 + 菜单过滤 |
 | 13 | 权限码与后端不一致 | 前端 `user:view/create/edit`，后端 `user:read/add/update` | 统一为后端码，Mock 与文档同步 |
 | 14 | 视觉脚本一项断言过期 | viewer 有审计权限，却期望详情禁用 | 改为“详情可用”，脚本失败时返回非零退出码 |
+| 15 | 状态枚举不一致 | 前端 `ACTIVE`，后端 `ENABLED` | 前端统一为 `ENABLED`，Mock 同步 |
+| 16 | 后端没有角色标识 | `roles` 表没有 `role_code`，界面这一列是虚构的 | 两族 schema、种子、模型、DAO 增加 `role_code` |
+| 17 | 审计字段不匹配 | 后端只有 6 列，前端按 13 个展示字段设计 | 后端返回 6 列，前端从 `details` 派生对象/结果/原因 |
+| 18 | 后端没有删除用户 | `UserService` 只有禁用 | 增加 `deleteUser` + `user:delete` 映射 + 静态代理 |
+| 19 | 权限树没有 id | `PermissionComponent` 只有 code/name/children | HTTP 层按 permissions 表组装带 id 的树 DTO |
 
 ## 十一、不足与加分项
 
 不足：
 
-1. 未与真实后端联调（后端缺 Web 层/CORS），这是当前最大的未完成项；
-2. 审计权限码暂借 `perm:read`，语义不精确；
+1. 真实联调只在 SQLite 上跑过，MySQL 待有环境补测；后端启动时会重建种子数据，不适合保存长期数据；
+2. 审计权限码暂借 `perm:read`，语义不精确；JWT 密钥是开发默认值，部署时需覆盖；
 3. 无移动端适配（未加断点），当前按 1440 桌面设计还原；
 4. 前端单元测试尚未接入（只有基于 Edge 的端到端验收脚本）。
 

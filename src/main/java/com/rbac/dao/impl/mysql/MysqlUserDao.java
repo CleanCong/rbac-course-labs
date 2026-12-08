@@ -62,7 +62,7 @@ public final class MysqlUserDao extends MysqlDaoSupport implements UserDao {
     /** 清空用户的全部角色绑定，用于“整体替换”式的重新分配。 */
     private static final String SQL_DELETE_ROLES_OF_USER = "DELETE FROM user_roles WHERE user_id = ?";
     /** 查用户拥有的角色，按 user_roles 走到 roles，用主键索引取用户侧。 */
-    private static final String SQL_ROLES_OF_USER = "SELECT r.id, r.role_name, r.description, r.status, r.create_time"
+    private static final String SQL_ROLES_OF_USER = "SELECT r.id, r.role_name, r.role_code, r.description, r.status, r.create_time"
             + " FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.id";
     /**
      * 查用户最终的权限码，跨四张表：users 的角色在 user_roles，角色的权限在 role_permissions，
@@ -282,6 +282,7 @@ public final class MysqlUserDao extends MysqlDaoSupport implements UserDao {
         Role role = new Role();
         role.setId(resultSet.getLong("id"));
         role.setRoleName(resultSet.getString("role_name"));
+        role.setRoleCode(resultSet.getString("role_code"));
         role.setDescription(resultSet.getString("description"));
         role.setStatus(RoleStatus.fromCode(resultSet.getInt("status")));
         role.setCreateTime(resultSet.getObject("create_time", LocalDateTime.class));

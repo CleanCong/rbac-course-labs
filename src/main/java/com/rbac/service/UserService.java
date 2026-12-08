@@ -41,6 +41,9 @@ public interface UserService {
     /** 启用用户。与 disableUser 对称，同样幂等。 */
     void enableUser(Long userId);
 
+    /** 删除用户。用户角色关系由外键级联删除。 */
+    void deleteUser(Long userId);
+
     /** 按主键查询。不存在抛 UserNotFoundException，不返回 null。 */
     User findById(Long userId);
 
