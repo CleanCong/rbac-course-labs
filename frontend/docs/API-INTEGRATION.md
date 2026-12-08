@@ -36,14 +36,16 @@
 
 项目严格区分「UI 层面的显隐/禁用」与「真正的授权」。前端只消费后端登录响应里的 `permissions: string[]`，通过 `auth.can('user:add')` 这类调用控制按钮的 `disabled`，**不通过角色名推导权限，也不在前端计算权限继承关系**。权限树的父子联动勾选只是界面表现，真正的继承计算（向下展开整棵子树、拒绝优先做差集、向上补菜单路径）由后端实验二的组合模式完成。测试时用三个账号验证了这条边界：`admin` 全部权限、按钮全可用；`viewer` 仅 `user:read` / `role:read` / `perm:read` 三条只读权限，新增按钮与行内编辑/删除按钮全部置灰但仍然可见（而不是隐藏），符合设计稿对无权限状态的要求；`auditor` 只有 `perm:read`，登录后落在审计页，直接访问 `/users` 会被守卫挡回 `/overview`，侧边栏也不显示用户/角色菜单。
 
-权限码与实验五后端 `PermissionCodes` 逐字一致（`user:read/add/update/delete`、`role:read/add/update/delete/assign`、`perm:read/assign`）。唯一例外是审计：后端 `permissions` 表还没有审计权限码，审计页暂借 `perm:read`，在 `utils/permission.js` 一处声明，后端补 `audit:read` 后只改这一行。
+权限码与实验五后端 `PermissionCodes` 逐字一致（`user:read/add/update/delete`、`role:read/add/update/delete/assign`、`perm:read/assign`、`audit:read`）。审计不再借用 `perm:read`：后端 `permissions` 表新增 16「审计管理」与 17「查看审计日志」，权限树从 15 节点变为 17 节点，“能看权限树”与“能看操作记录”是两条独立授权。
+
+任务书第 2 页与我用的词表不完全一样（手册写 `user:view` / `role:view` / `permission:view` / `audit:view`），两种都留：路由 `meta.permission` 用手册词表，按钮用后端词表，`utils/permission.js` 的 `PAGE_ALIASES` 负责映射，`hasPermission` 同时认两边。
 
 ## 五、联调过程与验证方法
 
-由于没有真实后端，验证主要靠浏览器自动化而非人工点按。我用本机安装的 Microsoft Edge 配合 `playwright-core` 编写了两套脚本：
+验证以浏览器自动化为准（人工点按无法复跑）。用本机 Microsoft Edge + `playwright-core` 写了四套脚本，前两套跑 Mock，后两套跑真实服务：
 
 - `scripts/verify-visual.mjs`：测量关键元素的实际渲染尺寸与设计稿规格的偏差（品牌区 560、Header 64、Sidebar 240、MainArea 1200、表头 40、行高 56、头像 32、弹窗 480/560 等）。
-- `scripts/verify-full.mjs`：覆盖五个页面与全部交互，共 44 项断言，包括登录成功/失败、搜索过滤、四个用户弹窗、权限树三种勾选状态与展开、审计时间倒序、筛选与重置、详情字段数、viewer 账号的按钮禁用、auditor 的菜单过滤与页面守卫、权限树页 15 个节点、未登录跳转与 redirect 保留。
+- `scripts/verify-full.mjs`：覆盖五个页面与全部交互，共 46 项断言，包括登录成功/失败、搜索过滤、四个用户弹窗、权限树三种勾选状态与展开、审计时间倒序、筛选与重置、详情字段数、viewer 账号的按钮禁用、auditor 的菜单过滤（只剩 2 项）与页面守卫、权限树页 17 个节点且含审计分支、未登录跳转与 redirect 保留。
 
 首轮运行结果是 31/35，暴露了四个真实缺陷，都不是「看起来没问题」就能发现的：
 
@@ -52,7 +54,7 @@
 3. **权限树没有半选状态**：回显时把父节点 id 一起传给了 `setCheckedKeys`，在 `check-strictly: false` 的情况下父节点被强制全选，Indeterminate 永远不出现。修复为先从树中收集叶子节点、只回显「实际被授权的叶子」，父节点状态交给 `el-tree` 自动推导。
 4. **登录页出现「占位」字样**：错误提示为了保持高度用了 `{{ errorMessage || '占位' }}`，虽然 `opacity: 0` 看不见，但 DOM 里确实有这段文本，属于不该有的脏数据。改为空字符串并保留 `min-height`。
 
-修复后重跑达到 44/44，视觉验收 28/28，真实联调 20/20；脚本失败时都会返回非零退出码。另外通过截图复核发现并修正了三处视觉问题：登录页表单应顶部对齐（padding-top 88）而非垂直居中、页脚应贴底（设计稿 y≈821）、分页的前后翻页按钮缺少与其他页码一致的 1px 描边。权限树弹窗最初还有底部裁切，原因是弹窗默认高度不足且树的 `max-height` 与容器冲突，通过给树容器设定独立滚动区并调整弹窗 `top` 解决。
+修复后重跑达到 46/46，视觉验收 28/28，真实联调 47/47，过期分支 4/4；脚本失败时都会返回非零退出码。另外通过截图复核发现并修正了三处视觉问题：登录页表单应顶部对齐（padding-top 88）而非垂直居中、页脚应贴底（设计稿 y≈821）、分页的前后翻页按钮缺少与其他页码一致的 1px 描边。权限树弹窗最初还有底部裁切，原因是弹窗默认高度不足且树的 `max-height` 与容器冲突，通过给树容器设定独立滚动区并调整弹窗 `top` 解决。
 
 ## 六、真实联调（SQLite 已完成）
 
@@ -89,7 +91,7 @@ VITE_USE_MOCK=false npm run dev -- --port 5178
 
 - 登录签发 HS256 JWT，8 小时过期；请求头 `Authorization: Bearer <token>`；
 - 请求进入时解析 token 并写入 `OperatorContext`，响应结束 `clear`；
-- 业务接口全部经过实验五的静态代理，越权返回 403；审计查询借用 `perm:read`；
+- 业务接口全部经过实验五的静态代理，越权返回 403；审计列表/统计/详情统一校验 `audit:read`；
 - CORS 允许 `*` 与 `Authorization` 头，OPTIONS 预检返回 204。
 
 ### 6.3 验证
@@ -98,7 +100,9 @@ VITE_USE_MOCK=false npm run dev -- --port 5178
 node scripts/verify-real.mjs
 ```
 
-20 项断言全部通过：管理员登录与菜单、用户新增/删除、角色列表、权限树 15 节点、审计筛选与详情、alice 按钮禁用、guest 菜单过滤与路由守卫、坏 token 的 401 回登录。
+47 项断言全部通过，覆盖六组：登录与菜单、权限隔离（只授 OPERATOR 的账号读权限树 200、读审计 403）、用户 CRUD（新增/修改/分配角色/删除）、角色 CRUD（新增/修改/分配权限回读/被引用时删除 400/解除引用后可删）、审计落库（按 `eventType` + `operator` 过滤，数量增加且能按 `roleId` 命中）、权限缓存（授权后同一 token 立即 200，收回后立即 403）与认证边界（缺 token / 畸形 / 篡改签名 401）。
+
+过期分支不在这个脚本里：它要等时间，单独用 `scripts/verify-token.mjs`，服务端以 `-Drbac.jwt.ttl=3` 启动，跑出 4/4。
 
 剩余：
 

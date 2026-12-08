@@ -5,7 +5,7 @@
       <div class="app-header__left">
         <div class="brand-area">
           <div class="brand-logo">
-            <el-icon :size="18"><Lock /></el-icon>
+            <el-icon :size="26"><Lock /></el-icon>
           </div>
           <span class="brand-name">RBAC Access Console</span>
         </div>
@@ -30,9 +30,12 @@
 <script setup>
 /**
  * AppHeader — 对应 Figma「Header」组件
- * 规格：高 64，内容区高 63 + 1px 分隔线；左右内边距 24
- * 左侧：Brand Logo（56×56 主色圆角方块 + 图标）+ 产品名 + 系统标识
- * 右侧：通知按钮（36×36）+ User Menu
+ * 规格：高 64，内容区高 63 + 1px 分隔线
+ *
+ * 布局按设计稿：品牌块与用户区是「一组居中」的，不是左右两端对齐。
+ * 设计稿里这组元素占 452~978（页宽 1440，中心 715≈720），
+ * 所以用 justify-content:center + 32 间距，而不是 space-between。
+ * Brand Logo 为 56×56，与登录页的 brand-logo 同一规格。
  */
 import { Bell, Lock } from '@element-plus/icons-vue'
 import UserMenu from './UserMenu.vue'
@@ -51,7 +54,8 @@ import UserMenu from './UserMenu.vue'
   height: 63px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: var(--rb-spacing-32);
   padding: 0 var(--rb-spacing-24);
 }
 
@@ -68,9 +72,9 @@ import UserMenu from './UserMenu.vue'
 }
 
 .brand-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--rb-radius-8);
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
   background: var(--rb-color-brand-primary);
   color: #fff;
   display: flex;

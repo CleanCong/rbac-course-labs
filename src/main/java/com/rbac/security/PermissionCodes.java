@@ -33,6 +33,15 @@ public final class PermissionCodes {
     /** 分配用户角色。 */
     public static final String PERM_ASSIGN = "perm:assign";
 
+    /**
+     * 查看审计日志。
+     *
+     * 单独一个码，不复用 perm:read：权限树是配置面，审计日志是行为面，
+     * 两类资源混用同一个码会让"能看权限树就能看全部操作记录"，
+     * 违反最小权限，也让审计员与权限管理员无法分开授权。
+     */
+    public static final String AUDIT_READ = "audit:read";
+
     /** 常量类，不需要实例。 */
     private PermissionCodes() {
     }

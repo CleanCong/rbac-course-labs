@@ -187,7 +187,7 @@ INSERT INTO roles (id, role_name, role_code, description, create_time) VALUES
 (2, 'OPERATOR', 'OPERATOR', '业务操作员，可维护用户信息', '2026-01-01 08:00:00'),
 (3, 'AUDITOR',  'AUDITOR',  '审计员，仅可查看',           '2026-01-01 08:00:00');
 
--- 8.3 权限（15 条：1 个根 + 3 个资源组 + 11 个叶子，组成三层树）
+-- 8.3 权限（17 条：1 个根 + 4 个资源组 + 12 个叶子，组成三层树）
 -- 组节点的 action 统一填 *，表示“整组”；叶子节点的 code 仍然是 resource:action
 INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, override_parent, create_time) VALUES
 (1,  NULL, 'system',      '系统管理',     'system', '*',      0, '2026-01-01 08:00:00'),
@@ -204,7 +204,9 @@ INSERT INTO permissions (id, parent_id, perm_code, perm_name, resource, action, 
 (12, 11,   'perm:read',   '查看权限',     'perm',   'read',   0, '2026-01-01 08:00:00'),
 (13, 11,   'perm:assign', '分配用户角色', 'perm',   'assign', 0, '2026-01-01 08:00:00'),
 (14, 7,    'role:update', '修改角色',     'role',   'update', 0, '2026-01-01 08:00:00'),
-(15, 7,    'role:delete', '删除角色',     'role',   'delete', 0, '2026-01-01 08:00:00');
+(15, 7,    'role:delete', '删除角色',     'role',   'delete', 0, '2026-01-01 08:00:00'),
+(16, 1,    'audit',       '审计管理',     'audit',  '*',      0, '2026-01-01 08:00:00'),
+(17, 16,   'audit:read',  '查看审计日志', 'audit',  'read',   0, '2026-01-01 08:00:00');
 
 INSERT INTO user_roles (user_id, role_id) VALUES
 (1, 1),
@@ -218,7 +220,7 @@ INSERT INTO user_roles (user_id, role_id) VALUES
 INSERT INTO role_permissions (role_id, permission_id, effect) VALUES
 (1, 1, 'GRANT'),
 (2, 3, 'GRANT'), (2, 5, 'GRANT'), (2, 8, 'GRANT'), (2, 12, 'GRANT'),
-(3, 3, 'GRANT'), (3, 8, 'GRANT'), (3, 12, 'GRANT');
+(3, 3, 'GRANT'), (3, 8, 'GRANT'), (3, 12, 'GRANT'), (3, 17, 'GRANT');
 
 -- =============================================================================
 -- 9. 自检

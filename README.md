@@ -69,7 +69,7 @@ copy .env.example .env.development
 npm run dev
 ```
 
-Mock 模式默认开启；要连真实后端，把 `VITE_USE_MOCK` 置为 `false`，或在启动时覆盖：`VITE_USE_MOCK=false npm run dev`。
+Mock 模式默认开启；要连真实后端用独立的环境文件与脚本：`npm run dev:real`（`.env.real` 里 `VITE_USE_MOCK=false`）。命令行临时覆盖 `VITE_USE_MOCK=false npm run dev` 会被 `.env.development` 改回去，不可靠。
 
 打开 http://127.0.0.1:5178/ 。当前默认 `VITE_USE_MOCK=true`，五个业务页与权限树页可独立演示；真实后端接口与 CORS 的补齐步骤见 `frontend/docs/API-INTEGRATION.md`。
 
@@ -133,7 +133,7 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 
 - [实验报告](frontend/docs/REPORT.md)：设计稿截图、设计令牌、组件映射、前端架构图、API 封装、路由与权限、测试结果、问题记录
 - [前端对接说明](frontend/docs/API-INTEGRATION.md)：≥800 字，覆盖设计转化、API 封装、守卫、权限边界、联调步骤
-- [验收报告](frontend/docs/ACCEPTANCE.md)：按实验六评分项逐条自检，44/44 功能断言与 28/28 视觉断言
+- [验收报告](frontend/docs/ACCEPTANCE.md)：按实验六评分项逐条自检，46/46 功能断言、28/28 视觉断言、47/47 真实联调断言、视觉差异 2.69%~4.48%
 - [Figma → Vue 映射](frontend/docs/FIGMA-VUE-MAPPING.md)：页面与组件映射；22 张设计稿截图在 `frontend/docs/images/figma/`
 - 前端架构图见 `frontend/docs/images/frontend-architecture.png`
 
@@ -165,9 +165,10 @@ Linux 或 macOS 把分号换成冒号。详细的运行步骤、预期输出和�
 | DynamicProxyTest（sqlite） | JDK 动态代理、原接口回落、业务异常透传、两种建树、SecuredRoleService 代理 | 12 项通过 |
 | SecurityIntegrationTest（sqlite） | admin/guest/未登录、授权后立即允许、角色与用户禁用后立即拒绝、启用后恢复、SECURITY_AUDIT | 16 项通过 |
 | SecurityClient | 静态/动态/代理链演示、guest 拒绝、审计查询 | 17 项检查通过 |
-| 前端功能验收（verify-full） | 五页、权限树、路由守卫、按钮置灰、审计筛选 | 44 项通过 |
+| 前端功能验收（verify-full） | 五页、权限树、路由守卫、按钮置灰、审计筛选 | 46 项通过 |
+| 前端视觉差异（verify-diff） | 1440×900 叠图，Δ>96 记结构差异 | 2.69%~4.48%（阈值 10%） |
 | 前端视觉验收（verify-visual） | 16 项关键尺寸 + 权限联动 | 28 项通过 |
-| 实验六真实联调（verify-real） | 登录、用户/角色 CRUD、权限树、审计、403/401 | 20 项通过（SQLite） |
+| 实验六真实联调（verify-real） | 登录、越权 403、用户/角色 CRUD、审计落库、权限缓存 | 47 项通过（SQLite） |
 
 ## 实验路线
 

@@ -16,6 +16,11 @@
 | （System Layout 的工作概览入口） | `src/views/Overview.vue` | `/overview` |
 | （复用角色管理的权限树组件，3.5 的独立页面） | `src/views/PermissionTree.vue` | `/permissions` |
 
+说明两个容易被误读的页面：
+
+- `src/views/PermissionTree.vue` 对应任务书 3.5/4.2 里要求的 `views/permission/PermissionTreePage.vue`（路由 `/permissions`，`permission:view`），是按手册补齐的页面，不是额外扩展；
+- `src/views/Overview.vue` 是工作概览入口（菜单第一项），属实现补充，不替代五个核心页面。
+
 ### 设计稿截图
 
 全部 22 张截图（含各状态）在 `images/figma/`，主页面：

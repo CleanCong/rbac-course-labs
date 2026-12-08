@@ -2,9 +2,9 @@
  * Mock 数据层
  * -------------------------------------------------------------------------
  * 说明：
- *   - 本项目后端（实验一~五）是纯 Java 服务层，尚未提供 REST 接口。
- *   - 因此前端按照「实验六任务书的接口契约」定义 API，并提供本 Mock 层，
- *     使五个页面可以独立运行与演示。
+ *   - 后端已有 REST 层（课程仓库 com.rbac.web），真实模式见 VITE_USE_MOCK=false。
+ *   - 本 Mock 层只用于脱离后端演示与前端自动化回归；数据形状与真实接口一致，
+ *     权限树节点、权限码、状态枚举都对齐后端 permissions 表与 PermissionCodes。
  *   - Mock 数据结构严格对齐后端 model：
  *       User       : id, username, passwordHash, email, status, createTime
  *       Role       : id, roleName, description, status, createTime
@@ -12,7 +12,7 @@
  *       AuditLog   : id, eventType, eventTime, operatorId, operatorName, details
  *   - 所有字段已转 camelCase；状态枚举沿用后端 UserStatus / RoleStatus。
  *
- * 【重要】这些是模拟数据，不代表已与真实后端联通。
+ * 【重要】这里是模拟数据；真实联调由 scripts/verify-real.mjs 覆盖。
  */
 
 /* ---------------- 用户状态枚举（对齐 UserStatus） ---------------- */
@@ -50,7 +50,11 @@ export const mockPermissions = [
   // ---- 权限管理（system:perm）----
   { id: 13, parentId: 1, permCode: 'perm', permName: '权限管理', resource: 'perm', action: 'manage', overrideParent: false, createTime: '2026-11-02 10:00:00' },
   { id: 14, parentId: 13, permCode: 'perm:read', permName: '查看权限', resource: 'perm', action: 'read', overrideParent: false, createTime: '2026-11-02 10:00:00' },
-  { id: 15, parentId: 13, permCode: 'perm:assign', permName: '分配用户角色', resource: 'perm', action: 'assign', overrideParent: false, createTime: '2026-11-02 10:00:00' }
+  { id: 15, parentId: 13, permCode: 'perm:assign', permName: '分配用户角色', resource: 'perm', action: 'assign', overrideParent: false, createTime: '2026-11-02 10:00:00' },
+
+  // ---- 审计管理（system:audit）----
+  { id: 16, parentId: 1, permCode: 'audit', permName: '审计管理', resource: 'audit', action: 'manage', overrideParent: false, createTime: '2026-11-02 10:00:00' },
+  { id: 17, parentId: 16, permCode: 'audit:read', permName: '查看审计日志', resource: 'audit', action: 'read', overrideParent: false, createTime: '2026-11-02 10:00:00' }
 ]
 
 /* ---------------- 角色种子 ---------------- */
@@ -62,8 +66,8 @@ export const mockRoles = [
     description: '系统最高权限，可管理全部模块',
     status: ROLE_STATUS.ENABLED,
     userCount: 12,
-    permissionCount: 15,
-    permissionIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    permissionCount: 17,
+    permissionIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
     createTime: '2026-11-02 10:00:00'
   },
   {
@@ -92,11 +96,11 @@ export const mockRoles = [
     id: 4,
     roleName: '审计员',
     roleCode: 'auditor',
-    description: '查看权限与审计日志',
+    description: '查看审计日志与权限树',
     status: ROLE_STATUS.ENABLED,
     userCount: 4,
     permissionCount: 3,
-    permissionIds: [1, 13, 14],
+    permissionIds: [1, 14, 17],
     createTime: '2026-11-18 11:30:00'
   }
 ]
@@ -205,7 +209,7 @@ export const mockAccounts = [
     permissions: [
       'user:read', 'user:add', 'user:update', 'user:delete', 'perm:assign',
       'role:read', 'role:add', 'role:update', 'role:delete', 'role:assign',
-      'perm:read'
+      'perm:read', 'audit:read'
     ]
   },
   {
@@ -219,10 +223,10 @@ export const mockAccounts = [
       status: USER_STATUS.ENABLED,
       roles: [{ id: 3, roleName: '普通用户', roleCode: 'user' }]
     },
-    permissions: ['user:read', 'role:read', 'perm:read']
+    permissions: ['user:read', 'role:read', 'perm:read', 'audit:read']
   },
   {
-    // 只有审计/权限查看权限：用于验证路由守卫会把无权限页面挡回去
+    // 只有审计查看权限：用于验证路由守卫与菜单过滤（audit:read 独立于 perm:read）
     username: 'auditor',
     password: 'auditor123',
     user: {
@@ -232,6 +236,6 @@ export const mockAccounts = [
       status: USER_STATUS.ENABLED,
       roles: [{ id: 4, roleName: '审计员', roleCode: 'auditor' }]
     },
-    permissions: ['perm:read']
+    permissions: ['audit:read']
   }
 ]

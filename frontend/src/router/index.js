@@ -10,7 +10,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
-import { PERMISSIONS, firstAccessiblePath } from '@/utils/permission'
+import { PAGE_PERMISSIONS, firstAccessiblePath } from '@/utils/permission'
 
 const routes = [
   {
@@ -33,7 +33,7 @@ const routes = [
           description: '管理系统用户、账号状态及其角色分配。',
           breadcrumb: ['权限管理', '用户管理'],
           menuKey: 'users',
-          permission: PERMISSIONS.USER_READ
+          permission: PAGE_PERMISSIONS.USERS
         }
       },
       {
@@ -45,7 +45,7 @@ const routes = [
           description: '管理系统角色及其权限配置，控制不同角色可访问的功能范围。',
           breadcrumb: ['权限管理', '角色管理'],
           menuKey: 'roles',
-          permission: PERMISSIONS.ROLE_READ
+          permission: PAGE_PERMISSIONS.ROLES
         }
       },
       {
@@ -57,7 +57,7 @@ const routes = [
           description: '以树形结构展示系统菜单与操作权限，数据来自后端组合模式。',
           breadcrumb: ['权限管理', '权限树'],
           menuKey: 'permissions',
-          permission: PERMISSIONS.PERM_READ
+          permission: PAGE_PERMISSIONS.PERMISSIONS
         }
       },
       {
@@ -69,7 +69,7 @@ const routes = [
           description: '记录和追踪系统中的关键操作，帮助管理员审查用户行为及系统变更。',
           breadcrumb: ['权限管理', '审计日志'],
           menuKey: 'audit',
-          permission: PERMISSIONS.AUDIT_READ
+          permission: PAGE_PERMISSIONS.AUDIT
         }
       },
       {

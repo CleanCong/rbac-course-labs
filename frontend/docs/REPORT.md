@@ -21,7 +21,7 @@
 | 按钮权限（隐藏/置灰） | 完成：按后端下发权限码置灰，viewer 用例可复现 | `screenshots/acceptance/10-permission-disabled.png` |
 | 设计还原（差异 ≤10%） | 16 项关键尺寸逐项对齐，误差 ≤2px；`verify-visual.mjs` 28 项全过 | 本报告第九节 |
 | 文档与架构图 | 本报告 + `ARCHITECTURE.md` + 架构图 `images/frontend-architecture.png` | 本文件 |
-| 真实后端联调 | **已完成（SQLite）**：课程仓库新增 `com.rbac.web` REST 层，JWT + CORS + 实验五代理层权限校验，`verify-real.mjs` 20/20；MySQL 待环境补测 | `README.md` 第六节 |
+| 真实后端联调 | **已完成（SQLite）**：课程仓库新增 `com.rbac.web` REST 层，JWT + CORS + 实验五代理层权限校验，`verify-real.mjs` 47/47；MySQL 待环境补测 | `README.md` 第六节 |
 
 ## 二、Figma 设计稿
 
@@ -55,7 +55,7 @@
 | 系统框架 | 菜单默认 / hover / 选中 / 用户菜单展开 | `.is-active`、`:hover`、下拉菜单 |
 | 用户 | 列表 / 新增 / 分配角色 / 删除确认 / 无权限 | 四个弹窗 + 按钮置灰 |
 | 角色 | 列表 / 新增 / 分配权限 / 删除 / 半选 / 无权限 | 树节点三态：未选 / 已选 / 半选 |
-| 审计 | 列表 / 详情 / 空 / 失败 / 加载 | 空态、失败态、loading、详情弹窗；审计页与详情共用 `perm:read`，能进页面即可看详情，无权限态改在用户/角色页演示 |
+| 审计 | 列表 / 详情 / 空 / 失败 / 加载 | 空态、失败态、loading、详情弹窗；审计页与详情统一由 `audit:read` 控制，无此权限时页面进不去 |
 
 ![登录三态](images/figma/login-states.png)
 
@@ -110,7 +110,7 @@
 - **路由层 `router/index.js`**：登录态守卫 + 页面级权限守卫 + `document.title`。
 - **接口层 `api/`**：按业务拆分模块，Mock 与真实模式在 `api/mode.js` 一处切换。
 - **请求层 `utils/request.js`**：统一 BaseURL、附加 Bearer Token、解包 `{success,data,message}`、分类处理 401/403/500。
-- **数据源**：Mock Adapter（当前演示）或实验五后端 REST（待补 Web 层）。
+- **数据源**：Mock Adapter（演示与自动化回归）或课程仓库 `com.rbac.web` 的 REST 服务（SQLite 已联调）。
 
 组件树（节选）：
 
@@ -194,9 +194,19 @@ service.interceptors.response.use(
 | `ROLE_DELETE` | `role:delete` | 删除角色 |
 | `ROLE_ASSIGN_PERMISSION` | `role:assign` | 分配角色权限 |
 | `PERM_READ` | `perm:read` | 权限树页 |
-| `AUDIT_READ` | `perm:read`（暂借） | 审计页与详情 |
+| `AUDIT_READ` | `audit:read` | 审计页、列表、统计、详情 |
 
-说明：后端 `permissions` 表目前没有审计权限码，审计页暂用 `perm:read`，在 `utils/permission.js` 一处集中声明；后端补 `audit:read` 后只改这一行。
+说明：审计曾经借 `perm:read`，现已独立为后端 17 号节点 `audit:read`（父节点 16「审计管理」）。这样“能看权限树”与“能看全部操作记录”是两条独立的授权，审计员与权限管理员可以分开授予。
+
+### 6.1.1 页面级词表与别名
+
+任务书（第 2 页接口表、3.4 路由示例）用的是 `user:view` / `role:view` / `permission:view` / `audit:view`，而后端 `permissions` 表用 `resource:action` 形态（`user:read` / `perm:read` / `audit:read`）。两种写法都保留：
+
+- 路由 `meta.permission`、侧边栏、概览入口用**手册词表**（`PAGE_PERMISSIONS`）；
+- 按钮显隐用**后端词表**（`PERMISSIONS`）；
+- `utils/permission.js` 里一张 `PAGE_ALIASES` 表把前者映射到后者，`hasPermission` 同时接受两种写法。
+
+这样任务书字面与后端种子都不违背，代价是映射表必须与后端同步——`verify-real.mjs` 有一条“只授 OPERATOR 的账号能读权限树、读审计返回 403”的断言，专门盯这类漂移。
 
 ### 6.2 守卫
 
@@ -220,7 +230,7 @@ router.beforeEach((to) => {
 })
 ```
 
-路由 `meta.permission` 分别绑定 `user:read`、`role:read`、`perm:read`、`perm:read`（审计）。侧边栏与概览入口使用同一套权限码过滤，避免“菜单能点、进去被弹回”。
+路由 `meta.permission` 分别绑定 `user:view`、`role:view`、`permission:view`、`audit:view`（手册词表，经别名解析到后端 `user:read` / `role:read` / `perm:read` / `audit:read`）。侧边栏与概览入口使用同一套权限码过滤，避免“菜单能点、进去被弹回”。
 
 边界：前端守卫只负责 UI 与导航，**不做授权决策**。真正的越权拦截在实验五后端代理层（`@RequiresPermission` + JDK 动态代理），返回 403 并写 `SECURITY_AUDIT`。
 
@@ -241,15 +251,15 @@ router.beforeEach((to) => {
 | 账号 | 密码 | 权限 |
 | --- | --- | --- |
 | `admin` | `admin123` | 全部权限 |
-| `viewer` | `viewer123` | `user:read` / `role:read` / `perm:read`，用于按钮置灰 |
-| `auditor` | `auditor123` | 仅 `perm:read`，用于验证路由守卫 |
+| `viewer` | `viewer123` | `user:read` / `role:read` / `perm:read` / `audit:read`，用于按钮置灰 |
+| `auditor` | `auditor123` | 仅 `audit:read`，用于验证路由守卫与菜单过滤 |
 
 `VITE_USE_MOCK=false` 时，请求经 Vite 代理转到课程仓库的 REST 服务（默认 `http://127.0.0.1:8080`）。真实账号来自 SQLite 种子：
 
 | 账号 | 密码 | 权限 |
 | --- | --- | --- |
 | `admin` | `password` | 全部 15 条权限 |
-| `alice` | `password` | `user:read/update`、`role:read`、`perm:read` |
+| `alice` | `password` | `user:read/update`、`role:read`、`perm:read`、`audit:read`（OPERATOR + AUDITOR 两个角色合起来） |
 | `bob` | `password` | 已禁用，登录会被拒绝 |
 
 ### 8.2 后端实现
@@ -286,7 +296,7 @@ run.bat api sqlite        # 或 ./run.sh api sqlite
 # 输出：RBAC API 已启动：http://127.0.0.1:8080/api
 
 # 前端目录
-VITE_USE_MOCK=false npm run dev -- --port 5178
+npm run dev:real -- --port 5178
 ```
 
 真实联调验收脚本：
@@ -295,9 +305,13 @@ VITE_USE_MOCK=false npm run dev -- --port 5178
 node scripts/verify-real.mjs
 ```
 
-20 项断言全部通过，覆盖：管理员登录与菜单、用户新增/删除、角色列表与 15 节点权限树、审计筛选与详情、alice 的按钮禁用、无角色 guest 的菜单过滤与路由守卫、坏 token 的 401 回登录。
+47 项断言全部通过，覆盖范围见 9.4。
 
-需要注意：服务启动时会重建表和种子数据（加 `--keep` 可保留），JWT 密钥是开发用默认值（部署时用 `-Drbac.jwt.secret` 覆盖），MySQL 侧尚未实跑。
+需要注意：服务启动时会重建表和种子数据（加 `--keep` 可保留），JWT 密钥是开发用默认值（部署时用 `-Drbac.jwt.secret` 覆盖），TTL 默认 8 小时（`-Drbac.jwt.ttl` 可按秒调整，过期测试就是用它跑的）。
+
+真实模式刻意用独立的 `.env.real` 与 `npm run dev:real`：`.env.development` 里是 `VITE_USE_MOCK=true`，命令行临时覆盖会被 Vite 的 `.env` 加载顺序改回去，曾因此误判成“已切真实模式”。
+
+MySQL 这一侧保留为**书面边界**：本机 MySQL 8.0.43 在运行，但 `db.properties` 是 `CHANGE_ME` 占位、root 口令未知，无法实跑；`schema-mysql.sql` 只做与 SQLite 的静态对照，两族 DDL 的字段、约束、索引逐条比对一致，未在此环境执行。
 
 ## 九、测试与验收
 
@@ -311,7 +325,7 @@ npm run build
 
 ### 9.2 功能验收（`verify-full.mjs`）
 
-44 项断言全部通过（100%），覆盖：
+46 项断言全部通过（100%），覆盖：
 
 - 登录页标题、品牌区宽、错误态、成功跳转；
 - Header / Sidebar / 内容区尺寸、菜单选中态、用户菜单；
@@ -319,7 +333,7 @@ npm run build
 - 角色列表、权限弹窗宽、树节点数、勾选与半选、默认展开；
 - 审计统计卡、时间倒序、筛选与重置、详情字段；
 - viewer 的新增/编辑禁用与详情可用；
-- auditor 落地审计页、菜单过滤、`/users` 被挡回 `/overview`、权限树 15 节点；
+- auditor 落地审计页、菜单过滤（只剩概览与审计）、`/users` 与 `/permissions` 被挡回 `/overview`、权限树 17 节点且含审计分支；
 - 未登录跳转与 `redirect` 保留。
 
 ### 9.3 视觉验收（`verify-visual.mjs`）
@@ -338,9 +352,40 @@ npm run build
 
 ### 9.4 真实联调验收（`verify-real.mjs`）
 
-20 项断言全部通过（100%）：管理员登录、用户新增/删除、角色列表、权限树 15 节点、审计筛选与详情、alice 按钮禁用、guest 菜单过滤与路由守卫、401 回登录。
+47 项断言全部通过（100%），分六组：
 
-### 9.5 验收截图
+| 组 | 覆盖 |
+| --- | --- |
+| 登录与列表 | admin 登录、菜单 5 项、用户列表来自后端 |
+| 权限隔离 | 只授 OPERATOR 的账号可读权限树、读审计 403；alice 新增用户 403 且响应 `success=false` |
+| 用户 CRUD | 新增、修改（状态 ENABLED→DISABLED）、分配角色、删除后查不到 |
+| 角色 CRUD | 新增、修改描述、分配权限后回读 `permissionIds=[12]`、被用户引用时删除返回 400、解除引用后可删 |
+| 审计与缓存 | 按 `eventType=ROLE_CREATE` + `operator=admin` 过滤后数量增加且能按 `roleId` 命中；给角色加权限后同一 token 立即 200、收回后立即 403 |
+| 认证边界 | 零权限账号直连用户/审计 403、缺 token / 畸形 / 篡改签名均 401、坏 token 页面回登录 |
+
+JWT 的**过期**分支单独用 `scripts/verify-token.mjs` 验证：服务端以 `-Drbac.jwt.ttl=3` 启动，4 项断言全部通过（签发可用 → 等待 5 秒 → 401 且提示“登录已过期”）。
+
+### 9.5 像素级视觉差异率（`verify-diff.mjs`）
+
+尺寸验收只能证明“盒子对”，证明不了“看起来像”。这里补一层像素比对：设计稿与实现截图都取 1440×900，逐像素算 RGB 最大差值 Δ，`Δ>96` 记为结构差异（滤掉字形抗锯齿），`Δ>24` 为宽松差异；再降采样到 1/4 比对一次。
+
+| 页面 | 整页结构差异 | 宽松差异 | 1/4 降采样 |
+| --- | --- | --- | --- |
+| 登录 | 3.68% | 4.43% | 5.75% |
+| 用户管理 | 3.83% | 5.15% | 9.39% |
+| 角色管理 | 2.69% | 3.96% | 6.79% |
+| 审计日志 | 4.48% | 6.38% | 11.57% |
+| 系统框架（仅外壳） | 3.26% | 4.45% | 8.74% |
+
+结论与口径：
+
+- 以**结构差异**为主口径，五个页面都在 2.69%~4.48%，低于手册的 10%；
+- 审计页的 1/4 降采样为 11.57%，原因是样例数据量（设计稿 28 条、统计卡 286/271/15，Mock 只有 8 条），属数据差异而非版式差异，不拿它当结论；
+- 差异图在 `screenshots/visual-diff/`，红=结构差异、橙=轻微差异，可直接看出残留差异集中在表格数据区与分页文案。
+
+比对过程中修掉的一处真实还原问题：顶栏原先做成“品牌靠左、用户靠右”，而设计稿是一组居中（占 452~978，中心 715≈720），品牌方块也是 56×56 而非 32×32。修正后顶栏结构差异从 9.20% 降到 3.25%。
+
+### 9.6 验收截图
 
 `screenshots/acceptance/` 下有 12 张实际运行截图：登录、登录错误、用户、用户新增、角色、分配权限、审计、审计详情、用户菜单、无权限按钮、权限树页、路由守卫拦截（auditor 访问 `/users` 被挡回概览并提示）。
 
@@ -373,9 +418,11 @@ npm run build
 不足：
 
 1. 真实联调只在 SQLite 上跑过，MySQL 待有环境补测；后端启动时会重建种子数据，不适合保存长期数据；
-2. 审计权限码暂借 `perm:read`，语义不精确；JWT 密钥是开发默认值，部署时需覆盖；
+2. JWT 密钥是开发默认值，部署时需覆盖；审计权限已独立为 `audit:read`，但后端 `audit_log` 的查询仍在内存里扫最近 1000 条，数据量大了应改 SQL 分页；
 3. 无移动端适配（未加断点），当前按 1440 桌面设计还原；
-4. 前端单元测试尚未接入（只有基于 Edge 的端到端验收脚本）。
+4. 前端单元测试尚未接入（只有基于 Edge 的端到端验收脚本）；
+5. 视觉差异的残留主要在两处：一是样例数据量不同（设计稿 28 条 / 统计卡 286，Mock 8 条），二是设计稿的“操作区（预留）”占位在实现里换成了真实按钮，属功能推进而非还原偏差；
+6. 删用户是硬删除：`audit_log` 对 `operator_id` 没有外键，因此不会撞约束报 500，但会留下悬空的 `operator_id`。`operator_name` 在写审计时已冗余落库，界面展示不受影响——这是已确认的设计边界，不是外键故障。
 
 可选加分项（本次未做）：
 

@@ -220,9 +220,9 @@ try {
   await page.goto(`${BASE}/audit`, { waitUntil: 'networkidle' })
   await page.waitForSelector('.audit-table .el-table__row', { timeout: 20000 })
   await page.waitForTimeout(700)
-  // viewer 有 perm:read，详情应可用
+  // viewer 有 audit:read，详情应可用
   const detailBtnDisabled = await page.locator('.audit-table .row-action').first().isDisabled()
-  check('权限-viewer可看详情(perm:read)', detailBtnDisabled === false, detailBtnDisabled, false)
+  check('权限-viewer可看详情(audit:read)', detailBtnDisabled === false, detailBtnDisabled, false)
 
   /* ============ 7. 审计员：菜单过滤与页面级守卫 ============ */
   await page.evaluate(() => localStorage.clear())
@@ -237,18 +237,30 @@ try {
   check('守卫-审计员落地审计页', new URL(page.url()).pathname === '/audit', page.url(), '·/audit')
   const auditorMenus = await page.locator('.menu-item__label').allInnerTexts()
   check('守卫-无权限菜单不显示',
-    !auditorMenus.includes('用户管理') && !auditorMenus.includes('角色管理'),
-    auditorMenus.join('|'), '不含用户/角色')
+    !auditorMenus.includes('用户管理') && !auditorMenus.includes('角色管理') && !auditorMenus.includes('权限树'),
+    auditorMenus.join('|'), '仅概览+审计')
+  check('守卫-审计员菜单只剩2项', auditorMenus.length === 2, auditorMenus.length, 2)
 
   await page.goto(`${BASE}/users`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(900)
   check('守卫-无权限页面被挡回概览',
     new URL(page.url()).pathname === '/overview', page.url(), '·/overview')
 
+  // 权限树页需要 perm:read，审计员已无该权限，这里换管理员再验页面本身
+  await page.evaluate(() => localStorage.clear())
+  await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(500)
+  await page.fill('input[id="username"]', 'admin')
+  await page.fill('input[id="password"]', 'admin123')
+  await page.getByRole('button', { name: /^登录$/ }).click()
+  await page.waitForURL(/\/users/, { timeout: 15000 })
   await page.goto(`${BASE}/permissions`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(1200)
   const permNodeCount = await page.locator('.perm-tree .el-tree-node').count()
-  check('权限树页-渲染15个节点', permNodeCount === 15, permNodeCount, 15)
+  check('权限树页-渲染17个节点', permNodeCount === 17, permNodeCount, 17)
+  check('权限树页-含审计分支',
+    (await page.locator('.perm-tree').innerText()).includes('查看审计日志'),
+    '见截图', '含查看审计日志')
 
   /* ============ 8. 路由守卫（未登录）============ */
   await page.evaluate(() => localStorage.clear())

@@ -37,7 +37,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { Odometer, User, Lock, Key, Document } from '@element-plus/icons-vue'
-import { PERMISSIONS } from '@/utils/permission'
+import { PAGE_PERMISSIONS } from '@/utils/permission'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -51,10 +51,10 @@ const menuGroups = [
   {
     label: '权限管理',
     items: [
-      { key: 'users', label: '用户管理', path: '/users', icon: User, permission: PERMISSIONS.USER_READ },
-      { key: 'roles', label: '角色管理', path: '/roles', icon: Lock, permission: PERMISSIONS.ROLE_READ },
-      { key: 'permissions', label: '权限树', path: '/permissions', icon: Key, permission: PERMISSIONS.PERM_READ },
-      { key: 'audit', label: '审计日志', path: '/audit', icon: Document, permission: PERMISSIONS.AUDIT_READ }
+      { key: 'users', label: '用户管理', path: '/users', icon: User, permission: PAGE_PERMISSIONS.USERS },
+      { key: 'roles', label: '角色管理', path: '/roles', icon: Lock, permission: PAGE_PERMISSIONS.ROLES },
+      { key: 'permissions', label: '权限树', path: '/permissions', icon: Key, permission: PAGE_PERMISSIONS.PERMISSIONS },
+      { key: 'audit', label: '审计日志', path: '/audit', icon: Document, permission: PAGE_PERMISSIONS.AUDIT }
     ]
   }
 ]

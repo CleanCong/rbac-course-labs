@@ -164,9 +164,9 @@ try {
 
   await page.goto(`${BASE}/audit`, { waitUntil: 'networkidle' })
   await page.waitForTimeout(1000)
-  // viewer 具备 perm:read（审计查看暂用该码），详情应可用而不是禁用
+  // viewer 具备 audit:read，详情应可用而不是禁用
   const disabledDetail = await page.locator('.audit-table .row-action').first().evaluate(el => el.disabled)
-  check('权限-viewer可看详情(perm:read)', disabledDetail, false)
+  check('权限-viewer可看详情(audit:read)', disabledDetail, false)
 } catch (err) {
   fail.push({ name: '脚本异常', actual: err.message, expected: '无异常' })
 } finally {

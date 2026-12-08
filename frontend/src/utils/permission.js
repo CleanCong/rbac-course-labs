@@ -5,11 +5,21 @@
  *   前端只负责「根据后端返回的权限码」决定 UI 的显示 / 禁用，
  *   不做任何授权决策，也不通过角色名去推导权限。
  *   真正的安全校验在实验五的后端代理层（@RequiresPermission）。
+ *
+ * 两套词表并存，是这套代码里唯一需要解释的“多余”设计：
+ *   - 实验六任务书（第 2 页接口表、3.4 路由示例）用的是页面级词表：
+ *     user:view / role:view / permission:view / audit:view；
+ *   - 实验五后端的 permissions 表用的是 resource:action 形态：
+ *     user:read / role:read / perm:read / audit:read。
+ * 强行统一成任意一边都会丢东西：统一成手册词表，就与后端种子对不上；
+ * 统一成后端词表，路由 meta 就与任务书示例不一致。
+ * 所以这里保留「页面级用手册词表、动作级用后端词表」，中间用 PAGE_ALIASES 映射，
+ * 让 hasPermission 同时接受两种写法。映射只有这一张表，改后端时改这里。
  */
 
 /**
- * 权限码常量：与实验五后端 PermissionCodes / permissions 表种子逐字一致。
- * 改这里之前先对后端确认，拼错一个字母不会编译报错，只会表现为“按钮永远置灰”。
+ * 动作级权限码：与实验五后端 PermissionCodes / permissions 表种子逐字一致。
+ * 拼错一个字母不会编译报错，只会表现为“按钮永远置灰”。
  */
 export const PERMISSIONS = {
   USER_READ: 'user:read',
@@ -26,11 +36,37 @@ export const PERMISSIONS = {
   ROLE_ASSIGN_PERMISSION: 'role:assign',
 
   PERM_READ: 'perm:read',
-  /**
-   * 审计日志查看。后端目前没有 audit:read，暂借「查看权限」；
-   * 后端补上审计权限码之后，只改这一处即可。
-   */
-  AUDIT_READ: 'perm:read'
+  PERM_ASSIGN: 'perm:assign',
+
+  /** 审计查看。后端 permissions 表 17 号节点 audit:read，独立于 perm:read。 */
+  AUDIT_READ: 'audit:read'
+}
+
+/**
+ * 页面级权限码：与实验六任务书的接口表和路由示例一致。
+ * 路由 meta.permission、侧边栏、概览入口统一用这套。
+ */
+export const PAGE_PERMISSIONS = {
+  USERS: 'user:view',
+  ROLES: 'role:view',
+  PERMISSIONS: 'permission:view',
+  AUDIT: 'audit:view'
+}
+
+/**
+ * 手册词表 → 后端权限码。
+ * 后端登录只下发后端词表，前端界面按手册词表声明，靠这张表接起来。
+ */
+export const PAGE_ALIASES = {
+  [PAGE_PERMISSIONS.USERS]: PERMISSIONS.USER_READ,
+  [PAGE_PERMISSIONS.ROLES]: PERMISSIONS.ROLE_READ,
+  [PAGE_PERMISSIONS.PERMISSIONS]: PERMISSIONS.PERM_READ,
+  [PAGE_PERMISSIONS.AUDIT]: PERMISSIONS.AUDIT_READ
+}
+
+/** 把一个权限码解析成“后端可能下发的形态”，没有别名时原样返回。 */
+export function resolvePermission(code) {
+  return PAGE_ALIASES[code] || code
 }
 
 /**
@@ -38,22 +74,25 @@ export const PERMISSIONS = {
  * @param {string[]} codes
  */
 export function firstAccessiblePath(codes) {
-  if (hasPermission(codes, PERMISSIONS.USER_READ)) return '/users'
-  if (hasPermission(codes, PERMISSIONS.ROLE_READ)) return '/roles'
-  if (hasPermission(codes, PERMISSIONS.AUDIT_READ)) return '/audit'
-  if (hasPermission(codes, PERMISSIONS.PERM_READ)) return '/permissions'
+  if (hasPermission(codes, PAGE_PERMISSIONS.USERS)) return '/users'
+  if (hasPermission(codes, PAGE_PERMISSIONS.ROLES)) return '/roles'
+  if (hasPermission(codes, PAGE_PERMISSIONS.AUDIT)) return '/audit'
+  if (hasPermission(codes, PAGE_PERMISSIONS.PERMISSIONS)) return '/permissions'
   return '/overview'
 }
 
 /**
- * 判断当前用户是否拥有某个权限码
+ * 判断当前用户是否拥有某个权限码。
+ * 同时接受后端词表（user:read）与手册词表（user:view）。
  * @param {string[]} codes 当前用户权限码集合（来自后端登录响应）
  * @param {string} required 需要的权限码
  */
 export function hasPermission(codes, required) {
   if (!required) return true
   if (!Array.isArray(codes) || codes.length === 0) return false
-  return codes.includes(required)
+  if (codes.includes(required)) return true
+  const alias = PAGE_ALIASES[required]
+  return alias ? codes.includes(alias) : false
 }
 
 /**

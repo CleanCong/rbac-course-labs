@@ -1,0 +1,151 @@
+{
+  "threshold": 0.1,
+  "generatedAt": "2026-12-08T16:48:17.061Z",
+  "results": [
+    {
+      "name": "login",
+      "width": 1440,
+      "height": 900,
+      "total": 1296000,
+      "looseRatio": 0.04429861111111111,
+      "strictRatio": 0.036765432098765434,
+      "smallRatio": 0.057493827160493824,
+      "regions": [
+        {
+          "key": "header",
+          "label": "顶栏",
+          "looseRatio": 0,
+          "strictRatio": 0
+        },
+        {
+          "key": "sidebar",
+          "label": "侧栏",
+          "looseRatio": 0.038093102073365234,
+          "strictRatio": 0.02329047049441786
+        },
+        {
+          "key": "content",
+          "label": "内容区",
+          "looseRatio": 0.04960925039872408,
+          "strictRatio": 0.042837918660287085
+        }
+      ]
+    },
+    {
+      "name": "users",
+      "width": 1440,
+      "height": 900,
+      "total": 1296000,
+      "looseRatio": 0.05151697530864197,
+      "strictRatio": 0.03832175925925926,
+      "smallRatio": 0.09388888888888888,
+      "regions": [
+        {
+          "key": "header",
+          "label": "顶栏",
+          "looseRatio": 0.04925130208333333,
+          "strictRatio": 0.03250868055555556
+        },
+        {
+          "key": "sidebar",
+          "label": "侧栏",
+          "looseRatio": 0.031638755980861244,
+          "strictRatio": 0.020643939393939395
+        },
+        {
+          "key": "content",
+          "label": "内容区",
+          "looseRatio": 0.05570075757575758,
+          "strictRatio": 0.04239134768740032
+        }
+      ]
+    },
+    {
+      "name": "roles",
+      "width": 1440,
+      "height": 900,
+      "total": 1296000,
+      "looseRatio": 0.039609567901234564,
+      "strictRatio": 0.026869598765432098,
+      "smallRatio": 0.06785185185185186,
+      "regions": [
+        {
+          "key": "header",
+          "label": "顶栏",
+          "looseRatio": 0.04925130208333333,
+          "strictRatio": 0.03250868055555556
+        },
+        {
+          "key": "sidebar",
+          "label": "侧栏",
+          "looseRatio": 0.03135964912280702,
+          "strictRatio": 0.019981060606060606
+        },
+        {
+          "key": "content",
+          "label": "内容区",
+          "looseRatio": 0.040373803827751194,
+          "strictRatio": 0.0277292663476874
+        }
+      ]
+    },
+    {
+      "name": "audit",
+      "width": 1440,
+      "height": 900,
+      "total": 1296000,
+      "looseRatio": 0.06379166666666666,
+      "strictRatio": 0.04479012345679012,
+      "smallRatio": 0.11567901234567901,
+      "regions": [
+        {
+          "key": "header",
+          "label": "顶栏",
+          "looseRatio": 0.04925130208333333,
+          "strictRatio": 0.03250868055555556
+        },
+        {
+          "key": "sidebar",
+          "label": "侧栏",
+          "looseRatio": 0.03134469696969697,
+          "strictRatio": 0.020190390749601276
+        },
+        {
+          "key": "content",
+          "label": "内容区",
+          "looseRatio": 0.07161682615629984,
+          "strictRatio": 0.050838317384370016
+        }
+      ]
+    },
+    {
+      "name": "layout-shell",
+      "width": 1440,
+      "height": 900,
+      "total": 264960,
+      "looseRatio": 0.04454634661835749,
+      "strictRatio": 0.03257850241545894,
+      "smallRatio": 0.08738331827762721,
+      "regions": [
+        {
+          "key": "header",
+          "label": "顶栏",
+          "looseRatio": 0.06712239583333333,
+          "strictRatio": 0.049544270833333334
+        },
+        {
+          "key": "sidebar",
+          "label": "侧栏",
+          "looseRatio": 0.08604166666666667,
+          "strictRatio": 0.05690972222222222
+        },
+        {
+          "key": "content",
+          "label": "内容区",
+          "looseRatio": 0.021798611111111112,
+          "strictRatio": 0.016854166666666667
+        }
+      ]
+    }
+  ]
+}

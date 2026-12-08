@@ -29,7 +29,7 @@
  */
 import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { PERMISSIONS } from '@/utils/permission'
+import { PAGE_PERMISSIONS } from '@/utils/permission'
 
 const auth = useAuthStore()
 
@@ -39,25 +39,25 @@ const entries = computed(() =>
       path: '/users',
       title: '用户管理',
       desc: '管理系统用户、账号状态及其角色分配',
-      permission: PERMISSIONS.USER_READ
+      permission: PAGE_PERMISSIONS.USERS
     },
     {
       path: '/roles',
       title: '角色管理',
       desc: '管理系统角色及其权限配置',
-      permission: PERMISSIONS.ROLE_READ
+      permission: PAGE_PERMISSIONS.ROLES
     },
     {
       path: '/permissions',
       title: '权限树',
       desc: '查看系统菜单与操作权限的树形结构',
-      permission: PERMISSIONS.PERM_READ
+      permission: PAGE_PERMISSIONS.PERMISSIONS
     },
     {
       path: '/audit',
       title: '审计日志',
       desc: '记录和追踪系统中的关键操作',
-      permission: PERMISSIONS.AUDIT_READ
+      permission: PAGE_PERMISSIONS.AUDIT
     }
   ].filter((item) => auth.can(item.permission))
 )

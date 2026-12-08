@@ -36,8 +36,8 @@ npm run dev
 | 账号 | 密码 | 权限 |
 |---|---|---|
 | `admin` | `admin123` | 全部权限，可演示增删改查 |
-| `viewer` | `viewer123` | 只读（user:read / role:read / perm:read），用于演示按钮置灰 |
-| `auditor` | `auditor123` | 仅 perm:read，用于验证路由守卫与菜单过滤 |
+| `viewer` | `viewer123` | 只读（user:read / role:read / perm:read / audit:read），用于演示按钮置灰 |
+| `auditor` | `auditor123` | 仅 audit:read，用于验证路由守卫与菜单过滤 |
 
 真实后端账号见第六节（admin / alice / bob，密码均为 `password`）。
 
@@ -83,9 +83,11 @@ rbac-admin/
 │   ├── App.vue
 │   └── main.js
 ├── scripts/                    # 验收脚本（Edge 自动化）
-│   ├── verify-full.mjs         # 功能与视觉全量验收（44 项）
+│   ├── verify-full.mjs         # 功能与视觉全量验收（46 项）
 │   ├── verify-visual.mjs       # 尺寸规格验收
-│   ├── verify-real.mjs         # 真实 HTTP 联调验收（20 项）
+│   ├── verify-real.mjs         # 真实 HTTP 联调验收（47 项）
+│   ├── verify-token.mjs        # JWT 过期分支（TTL 可配置）
+│   ├── verify-diff.mjs         # 像素级视觉差异率
 │   └── capture-screenshots.mjs # 批量截图
 ├── docs/images/figma/          # Figma 设计稿截图（22 张）
 ├── docs/REPORT.md              # 实验报告（设计稿、架构图、实现说明）
@@ -151,8 +153,10 @@ run.bat api sqlite        # 或 ./run.sh api sqlite
 真实模式的前端：
 
 ```bash
-VITE_USE_MOCK=false npm run dev -- --port 5178
+npm run dev:real -- --port 5178
 ```
+
+真实模式用独立的 `.env.real`（`VITE_USE_MOCK=false`）。不要用 `VITE_USE_MOCK=false npm run dev` 临时覆盖：Vite 加载 `.env.development` 时会把它改回 `true`，在 Windows 上尤其容易误判成“已经切了真实模式”。
 
 真实账号：`admin / password`（全部权限）、`alice / password`（只读 + 改用户）、`bob / password`（已禁用，登录会被拒绝）。
 
@@ -160,9 +164,10 @@ VITE_USE_MOCK=false npm run dev -- --port 5178
 
 | 项 | 状态 |
 |---|---|
-| 前端页面与交互 | ✅ Mock 44 项 + 视觉 28 项自动化验收 |
+| 前端页面与交互 | ✅ Mock 46 项 + 视觉 28 项自动化验收 |
 | Mock 数据层 | ✅ 五个业务页 + 权限树页可独立演示 |
-| 真实后端联通（SQLite） | ✅ 登录、用户/角色 CRUD、权限树、审计、403/401 全部通过，`scripts/verify-real.mjs` 20/20 |
+| 真实后端联通（SQLite） | ✅ 登录、用户/角色 CRUD、权限树、审计落库、403/401、权限缓存均通过，`scripts/verify-real.mjs` 47/47 |
+| 像素级视觉差异 | ✅ 整页结构差异 2.69%~4.48%（阈值 10%），见 `screenshots/visual-diff/` |
 | 真实后端联通（MySQL） | ⏳ 未跑，两族 SQL 同构，待有环境补测 |
 
 真实模式的字段约定：状态为 `ENABLED` / `DISABLED`；角色带 `roleCode`；审计只有六列，界面需要的对象/结果由前端从 `details` 派生；用户删除走 `DELETE /api/users?id=`。
@@ -185,7 +190,7 @@ VITE_USE_MOCK=false npm run dev -- --port 5178
 | `ROLE_READ` / `ROLE_ADD` / `ROLE_UPDATE` / `ROLE_DELETE` | `role:read` / `role:add` / `role:update` / `role:delete` |
 | `ROLE_ASSIGN_PERMISSION` | `role:assign` |
 | `PERM_READ` | `perm:read` |
-| `AUDIT_READ` | `perm:read`（暂借，后端补审计权限码后改一处） |
+| `AUDIT_READ` | `audit:read`（后端 17 号节点，独立于 `perm:read`） |
 
 完整清单见 `src/utils/permission.js`。
 
@@ -205,6 +210,18 @@ VITE_USE_MOCK=false npm run dev -- --port 5178
 
 **关键尺寸**（对齐 Figma 主 Frame 1440×900）：Header 64、Sidebar 240、MainArea 内边距 32、内容宽 1136、表头 40、行高 56、控件高 42、按钮高 40。
 
+**像素级差异率**（`node scripts/verify-diff.mjs`，同尺寸 1440×900 叠图，Δ>96 记结构差异）：
+
+| 页面 | 整页结构差异 | 宽松差异(Δ>24) |
+|---|---|---|
+| 登录 | 3.68% | 4.43% |
+| 用户管理 | 3.83% | 5.15% |
+| 角色管理 | 2.69% | 3.96% |
+| 审计日志 | 4.48% | 6.38% |
+| 系统框架（仅外壳） | 3.26% | 4.45% |
+
+差异主要来自表格样例数据条数与分页文案（设计稿 28 条，Mock 8 条）、审计统计卡数值，以及设计稿的“操作区（预留）”占位在实现里换成了真实按钮。对比图在 `screenshots/visual-diff/*-diff.png`。
+
 ## 九、验收
 
 ```bash
@@ -218,12 +235,12 @@ node scripts/verify-visual.mjs
 node scripts/capture-screenshots.mjs
 ```
 
-当前结果：**功能 44/44，视觉 28/28，构建通过**。两个脚本失败时都会返回非零退出码。
+当前结果：**功能 46/46，视觉 28/28，真实联调 47/47，构建通过**。脚本失败时都会返回非零退出码。
 
 ## 十、已知限制
 
 1. 真实联调只在 SQLite 上跑过，MySQL 待有环境补测；后端启动时会重建表与种子数据，不适合保存长期数据；
-2. 后端 `permissions` 表暂无审计权限码，审计页暂借 `perm:read`，集中声明在 `src/utils/permission.js`；JWT 密钥是开发用默认值，部署时应通过 `-Drbac.jwt.secret` 覆盖；
+2. 审计权限已独立为 `audit:read`（后端 17 号节点）；JWT 密钥是开发用默认值，部署时应通过 `-Drbac.jwt.secret` 覆盖，TTL 可用 `-Drbac.jwt.ttl`（秒）调整；
 3. Figma 与前端存在像素级细微差异（字体渲染、Element Plus 内置内边距），已通过主题覆盖尽量收敛；
 4. 个人资料菜单项为预留入口，未实现独立页面（实验未要求）；
 5. 未做移动端适配，当前按 1440 桌面设计还原。

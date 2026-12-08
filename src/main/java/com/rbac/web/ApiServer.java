@@ -104,7 +104,10 @@ public final class ApiServer {
         this.mapper = new DtoMapper(userDao, roleDao, permissionDao);
 
         String secret = System.getProperty("rbac.jwt.secret", "rbac-lab6-dev-secret");
-        this.tokens = new TokenService(secret, 8 * 3600L);
+        // TTL 可配置：默认 8 小时。留出这个开关是为了能真实地测一次"过期"，
+        // 而不是只测伪造签名——过期分支与签名分支走的是不同的代码路径。
+        long ttlSeconds = Long.getLong("rbac.jwt.ttl", 8 * 3600L);
+        this.tokens = new TokenService(secret, ttlSeconds);
 
         // 实验四的审计监听器在这里注册；登录、角色变更、安全校验都会落 audit_log
         assembly.eventSubject().registerListener(new AuditLogListener(auditLogDao));
@@ -447,7 +450,7 @@ public final class ApiServer {
     /* ======================= 审计 ======================= */
 
     private void auditLogs(HttpExchange exchange, Map<String, String> query) throws IOException {
-        support.checkPermission("AuditLog.list", PermissionCodes.PERM_READ);
+        support.checkPermission("AuditLog.list", PermissionCodes.AUDIT_READ);
         int page = page(query);
         int size = size(query);
 
@@ -495,7 +498,7 @@ public final class ApiServer {
     }
 
     private void auditStatistics(HttpExchange exchange) throws IOException {
-        support.checkPermission("AuditLog.statistics", PermissionCodes.PERM_READ);
+        support.checkPermission("AuditLog.statistics", PermissionCodes.AUDIT_READ);
         long success = 0;
         long failed = 0;
         List<AuditLog> logs = auditLogs();
@@ -514,7 +517,7 @@ public final class ApiServer {
     }
 
     private void auditDetail(HttpExchange exchange, String path) throws IOException {
-        support.checkPermission("AuditLog.detail", PermissionCodes.PERM_READ);
+        support.checkPermission("AuditLog.detail", PermissionCodes.AUDIT_READ);
         String raw = path.substring("/api/audit/logs/".length());
         long id = parseLong(raw, "日志主键");
         AuditLog log = auditLogDao.findById(id);
